@@ -10,7 +10,7 @@ northern Pakistan's mountain lakes are changing.** Dadu district, Sindh, Pakista
 ![Google Earth Engine](https://img.shields.io/badge/Google%20Earth%20Engine-JavaScript-4285F4)
 ![PyTorch](https://img.shields.io/badge/PyTorch-U--Net%20ResNet--34-EE4C2C)
 ![Dataset](https://img.shields.io/badge/training-Sen1Floods11-555555)
-![Tests](https://img.shields.io/badge/tests-35%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
 ![Checks](https://github.com/localghost-127/sindh-flood-mapping-2022/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/code-MIT-lightgrey)
 
@@ -26,6 +26,7 @@ inundated vegetation.
 | 1 · Change detection | How far did the 2022 flood spread, and for how long? | Peak 3,863 km²; a quarter still under water in late December | Done | [stage1](notes/stage1.md) |
 | 2 · U-Net | Does deep learning beat classic methods? | IoU 0.82 vs 0.72 against UNOSAT; every method fails on Pakistan chips | Done | [stage2](notes/stage2.md) |
 | 2b · Before + after | Does giving the model the pre-flood image fix Pakistan? | No: helps on unseen Bolivia (+0.07), worse on Pakistan. The gap is training data | Done | [stage2b](notes/stage2b.md) |
+| 2d · Uncertainty | Can the map say how sure it is, and is that honest? | Calibrated after temperature scaling; conformal sets hit 90% on test but cover 63% of Pakistan water | Done | [stage2d](notes/stage2d.md) |
 | 2c · Sindh labels | Do Pakistan-labelled chips fix it? | 93 chips exported, labelling tool built | In progress | [protocol](docs/labelling_protocol.md) |
 | 3 · Mountain lakes | Are lakes in the north growing? | 2,689 lakes; no overall trend, glacier-adjacent ones included; 7 grow steadily | First pass | [stage3](notes/stage3.md) |
 | 4 · Exposure | Who was in the water? | ~1.2 M people in flooded areas at the peak; ~430,000 for 3+ months | First pass | [stage4](notes/stage4.md) |
@@ -167,6 +168,27 @@ in `tools/labeller/` and `docs/labelling_protocol.md`.
 
 <p align="center"><img src="docs/figures/stage2b_pre_event.png" width="720" alt="Effect of adding the pre-event image"></p>
 
+### Does the map know when it's wrong? (Stage 2d)
+
+The Stage 2b U-Net (3 seeds, post-event only), checked for calibration and wrapped in conformal prediction sets:
+`{water}`, `{dry}` or `{water, dry}` per pixel, with thresholds from the validation split. Details:
+[`notes/stage2d.md`](notes/stage2d.md); the coverage proof: [`notes/stage2d_derivation.md`](notes/stage2d_derivation.md).
+
+- **Close to calibrated, slightly overconfident.** Temperature T = 1.17 for the 3-seed ensemble; test ECE 0.018 → 0.013.
+  On the Pakistan chips ECE stays at 0.066 after scaling, and the error is one-sided (water under-called), which
+  temperature scaling can't fix.
+- **The coverage guarantee holds where it should.** 90% sets cover 0.900 of test pixels. But that average hides
+  water: 0.679. Per-class (Mondrian) sets cover 0.892 of water pixels.
+- **Pixels aren't independent.** With pooled pixels only 64% of test chips reach 90% coverage; a chip-level version
+  gets 0.899 of chips there, at the price of bigger sets.
+- **It breaks under shift, on water.** Per-class 90% sets cover 0.877 of Bolivia water and 0.630 of Pakistan water.
+- **On Sindh, the choice of guarantee decides where the doubt goes.** Per-class 95% sets mark 9.8% of land uncertain
+  and none of the U-Net's disagreements with UNOSAT. Chip-level 95% sets mark 26.7% of land, including 63.6% of the
+  U-Net-only-vs-UNOSAT pixels (12.8% where they agree).
+
+<p align="center"><img src="docs/figures/stage2d_coverage.png" width="720" alt="Conformal coverage vs target by split"></p>
+<p align="center"><img src="docs/figures/stage2d_sindh_uncertainty.png" width="620" alt="Sindh uncertainty map"></p>
+
 ### Who was in the water? (Stage 4, first pass)
 
 WorldPop 2020 people weighted by the flooded share of each 100 m cell, per district and window.
@@ -219,11 +241,11 @@ headline numbers and fails if the README and the data disagree. GitHub Actions r
 ```
 gee/          Earth Engine scripts (Code Editor, JavaScript)
 notebooks/    U-Net training, evaluation and Sindh inference (Colab)
-src/floodmap/ Shared Python: scores, label encoding, result checks
+src/floodmap/ Shared Python: scores, label encoding, calibration and conformal sets, result checks
 tests/        pytest suite (run by GitHub Actions)
 tools/        Labelling tool (browser) and labels -> training-chip converter
 data/         UNOSAT reference raster (0 dry, 1 flood, 254 not analysed, 255 outside box); flooded area per window;
-              exposure tables (Stage 4); Stage 2b score tables
+              exposure tables (Stage 4); Stage 2b score tables; Stage 2d calibration and conformal tables
 docs/figures/ Figures and animation used in this README
 docs/scripts/ Figure and animation scripts
 notes/        Working notes per stage
@@ -239,6 +261,7 @@ notes/        Working notes per stage
 ## Next
 
 - ~~A bitemporal U-Net~~ done (Stage 2b): it doesn't fix Pakistan.
+- ~~Uncertainty~~ done (Stage 2d). Next: calibrate the conformal sets on Pakistan-labelled chips, so the guarantee covers Sindh-like ground.
 - A hand-labelled Sindh training and validation set (93 chips exported, labelling tool ready), then retrain.
 - Glacial lakes in Gilgit-Baltistan, 2019–2025 (Stage 3, `gee/stage3_glacial_lakes.js`).
 - Fix the Stage 4 grid offset; add facilities for a responder map (Stage 5).
