@@ -5,9 +5,11 @@
 Everything under RESULTS is computed by floodmap.results or read from data/stage2d. SETTINGS are design choices of the
 experiments, not results; each names where it is set.
 """
+import math
 from pathlib import Path
 
 import pandas as pd
+from scipy.stats import beta
 
 from floodmap import labels, results
 
@@ -24,7 +26,9 @@ SETTINGS = {
     'BootDraws': '5{,}000',                      # uncertainty.chip_bootstrap default
     'SlopeMax': 5,                               # degrees, gee/export_sindh_for_unet.js
     'SindhStart': r'30~August', 'SindhEnd': r'11~September', 'SindhYear': 2022, 'UnosatDate': r'31~August',
-    'SindhChipsPlanned': 93,                     # docs/labelling_protocol.md
+    'BoxLon': '67.5--68.0', 'BoxLat': '26.35--27.2',   # degrees, gee/export_label_chips.js
+    'LabelFirst': r'30~August', 'LabelLast': r'5~October',
+    'MinWater': '5{,}000',                       # results.stage2d_dependence default, pixels
     'SplitsPerK': 200, 'MinTest': 10,            # recalibration.recalibration_curve defaults
     'Ks': r'5, 10, 20, 40',
 }
@@ -36,6 +40,10 @@ def pct(x, d=1):
 
 def thousands(x):
     return f'{round(float(x)):,}'.replace(',', '{,}')
+
+
+def tens(x):
+    return thousands(round(float(x), -1))
 
 
 def f3(x):
@@ -55,7 +63,20 @@ def numbers() -> dict:
     chips = pd.read_csv(D / 'chips.csv')
     sv = pd.read_csv(D / 'sindh_vs_unosat.csv').query("what == 'conformal vs UNOSAT'").set_index(['method', 'alpha'])
     zones = pd.read_csv(D / 'sindh_zones.csv').query("method == 'chip' and alpha == 0.05").set_index('zone')
+    lab = pd.read_csv(results.DATA / 'sindh_label_chips_index.csv')
     n = chips.groupby('split').size()
+    p90 = dep.loc[('pixel', .1, 'test')]
+    other = dep.query("split == 'test'").drop(index=('pixel', .1, 'test'))
+    n_cal = int(cf.loc[('chip', .1, 'valid'), 'chips'])
+
+    def paired(a, b):
+        d, lo, hi = results.stage2d_paired(a, b)
+        return f'{d:.2f} [{lo:.2f}, {hi:.2f}]'
+
+    def calibration_range(alpha):          # coverage given one calibration set is Beta(k, n + 1 - k)
+        k = math.ceil(round((n_cal + 1) * (1 - alpha), 9))
+        return '--'.join(pct(q, 0) for q in beta.ppf([.025, .975], k, n_cal + 1 - k))
+
     out = dict(SETTINGS)
     out.update(
         ValidChips=n['valid'], TestChips=n['test'], BoliviaChips=n['bolivia'],
@@ -63,11 +84,15 @@ def numbers() -> dict:
         Events=chips.query("split == 'test'").event.nunique(),
         TestPixelsMillion=f"{cal.loc['test', 'pixels'] / 1e6:.1f}", TestWaterShare=pct(cal.loc['test', 'water_share']),
         TestIoU=f3(cal.loc['test', 'IoU']), BoliviaIoU=f3(cal.loc['bolivia', 'IoU']),
-        EffectivePixels=thousands(dep.loc[('pixel', .1, 'test'), 'effective_pixels']),
-        ICC=f"{dep.loc[('pixel', .1, 'test'), 'icc']:.2f}", ICCci=ci(dep.loc[('pixel', .1, 'test')], 'icc'),
-        ICCWater=f"{dep.loc[('pixel', .1, 'test'), 'icc_water']:.2f}",
-        ICCWaterci=ci(dep.loc[('pixel', .1, 'test')], 'icc_water'),
-        WaterChips=dep.loc[('pixel', .1, 'test'), 'water_chips'],
+        EffectivePixels=tens(p90.effective_pixels), EffectivePixelsci=ci(p90, 'effective_pixels', tens),
+        EffectiveWater=tens(p90.effective_pixels_water), EffectiveWaterci=ci(p90, 'effective_pixels_water', tens),
+        ICC=f'{p90.icc:.2f}', ICCci=ci(p90, 'icc'), ICCWater=f'{p90.icc_water:.2f}', ICCWaterci=ci(p90, 'icc_water'),
+        ICCOther=f'{other.icc.min():.2f}--{other.icc.max():.2f}',
+        ICCWaterOther=f'{other.icc_water.min():.2f}--{other.icc_water.max():.2f}',
+        WaterChips=int(p90.water_chips), BigWaterChips=int(p90.big_water_chips),
+        ChipMinusPooled=paired('chip', 'pixel'), ClassMinusChip=paired('mondrian', 'chip'),
+        ChipRateRange=calibration_range(.1),
+        LabelChips=len(lab), LabelCells=lab.cell.nunique(), LabelDates=lab.s1_date.nunique(),
         CompareKm=thousands(sum(zones.loc[z, 'km2'] for z in zones.index if z.startswith('vs UNOSAT'))),
     )
     P = {'pixel': 'Pix', 'mondrian': 'Cls', 'chip': 'Chp'}
@@ -82,6 +107,7 @@ def numbers() -> dict:
         out[key + 'Reachci'] = ci(r, 'chips_reaching_target', lambda x: pct(x, 0))
         out[key + 'WaterReach'] = pct(dep.loc[(m, a, sp), 'water_chips_reaching'], 0)
         out[key + 'WaterReachci'] = ci(dep.loc[(m, a, sp)], 'water_chips_reaching', lambda x: pct(x, 0))
+        out[key + 'BigWaterReach'] = pct(dep.loc[(m, a, sp), 'big_water_chips_reaching'], 0)
         out[key + 'Uncertain'] = pct(cf.loc[(m, a, sp), 'uncertain'])
         out[key + 'Empty'] = pct(cf.loc[(m, a, sp), 'empty'])
         out[key + 'QWater'], out[key + 'QDry'] = (f3(cf.loc[(m, a, sp), q]) for q in ('q_water', 'q_dry'))

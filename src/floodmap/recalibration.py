@@ -4,7 +4,9 @@ Calibrate the conformal thresholds on k local chips, test on the other local chi
 compare with thresholds from the source data (Sen1Floods11) on the same test chips.
 
 Probabilities are stored as float16, which has few distinct values in [0, 1], so each chip is reduced to pixel counts
-per distinct value. That is exact, not an approximation: tests/test_recalibration.py checks it against uncertainty.py.
+per distinct value. For float16 input that is exact: tests/test_recalibration.py checks it against uncertainty.py.
+
+Chips on the same or neighbouring ground must not sit on both sides of a split, so whole groups of chips are kept apart.
 """
 from __future__ import annotations
 
@@ -64,32 +66,40 @@ def evaluate(g, W, D, q_water, q_dry, alpha) -> dict:
     """Pixel, water-pixel and chip-level coverage, and mean set size (0 to 2 labels), on the test chips in W, D."""
     in_w, in_d = 1 - g <= q_water, g <= q_dry
     hw, hd, nw, n = W @ in_w, D @ in_d, W.sum(1), W.sum(1) + D.sum(1)
-    return dict(coverage=(hw + hd).sum() / n.sum(), coverage_water=hw.sum() / nw.sum() if nw.sum() else np.nan,
+    wet = nw > 0
+    return dict(coverage=(hw + hd).sum() / n.sum(), coverage_water=hw.sum() / nw.sum() if wet.any() else np.nan,
                 chips_reaching_target=float(np.mean((hw + hd) / n >= 1 - alpha)),
+                water_chips_reaching_target=float(np.mean(hw[wet] / nw[wet] >= 1 - alpha)) if wet.any() else np.nan,
                 set_size=((W + D) @ (in_w.astype(int) + in_d)).sum() / n.sum())
 
 
-def recalibration_curve(chips, source, ks=(5, 10, 20, 40), alpha=0.1, reps=200, min_test=10, seed=0) -> pd.DataFrame:
+def recalibration_curve(chips, groups, source, ks=(5, 10, 20, 40), alpha=0.1, reps=200, min_test=10, seed=0) -> pd.DataFrame:
     """One row per split, method and label source ('local' or 'source').
 
-    ``source`` = {method: (q_water, q_dry)} from Sen1Floods11. The largest k is always added: all chips but
-    ``min_test``. ``finite`` is False when k is too small for a threshold (chip method: k < 9 at alpha = 0.1); every
-    pixel then gets both labels, so coverage is 1 but the map says nothing.
+    ``groups``: one id per chip. Chips with the same id cover the same or neighbouring ground. Each split shuffles the
+    groups and takes chips group by group until it has k; the rest of a group it stopped in is left out of the test.
+    ``source`` = {method: (q_water, q_dry)} from Sen1Floods11. The largest k that always leaves ``min_test`` test chips
+    is added to ``ks``. ``finite`` is False when a threshold is infinite (chip method: k < 9 at alpha = 0.1; per class:
+    too few water or dry pixels). Some or all pixels then get a label for free, so coverage is high but the map says little.
     """
     g, W, D = count_chips(chips)
-    n = len(chips)
-    if n <= min_test:
-        raise ValueError(f'{n} chips: need more than min_test = {min_test}')
+    n, (_, gid, size) = len(chips), np.unique(groups, return_inverse=True, return_counts=True)
+    if len(gid) != n:
+        raise ValueError('need one group id per chip')
+    k_max = n - min_test - (size.max() - 1)
+    if min_test < 1 or k_max < 1:
+        raise ValueError(f'{n} chips in groups of up to {size.max()}: cannot leave min_test = {min_test} (>= 1) for testing')
     cs = chip_scores(g, W, D, alpha)
     rng, rows = np.random.default_rng(seed), []
-    for k in sorted({k for k in ks if k <= n - min_test} | {n - min_test}):
+    for k in sorted({k for k in ks if k <= k_max} | {k_max}):
         for rep in range(reps):
-            idx = rng.permutation(n)
-            cal, test = idx[:k], idx[k:]
+            idx = np.lexsort((rng.random(n), rng.permutation(size.size)[gid]))      # random group order, random within
+            cal = idx[:k]
+            test = np.flatnonzero(~np.isin(gid, gid[cal]))
             for m in METHODS:
                 local = thresholds(m, g, W[cal], D[cal], alpha, cs[cal])
                 for lab, q in (('local', local), ('source', source[m])):
-                    rows.append(dict(k=k, rep=rep, method=m, labels=lab, finite=bool(np.isfinite(q).all()),
+                    rows.append(dict(k=k, rep=rep, test_chips=test.size, method=m, labels=lab, finite=bool(np.isfinite(q).all()),
                                      **evaluate(g, W[test], D[test], *q, alpha)))
     return pd.DataFrame(rows)
 
@@ -97,7 +107,7 @@ def recalibration_curve(chips, source, ks=(5, 10, 20, 40), alpha=0.1, reps=200, 
 def summarise(curve: pd.DataFrame) -> pd.DataFrame:
     """Mean and central 95% range across splits. Splits reuse the same chips, so this is split-to-split spread,
     not a confidence interval for new chips."""
-    cols = ['coverage', 'coverage_water', 'chips_reaching_target', 'set_size']
+    cols = ['coverage', 'coverage_water', 'chips_reaching_target', 'water_chips_reaching_target', 'set_size']
     by = curve.groupby(['k', 'method', 'labels'])
     out = [by[cols].mean(), by[cols].quantile(0.025).add_suffix('_lo'), by[cols].quantile(0.975).add_suffix('_hi'),
            by['finite'].mean().rename('finite_share'), by.size().rename('splits')]

@@ -14,7 +14,7 @@ import numpy as np
 
 from floodmap import recalibration as R
 from floodmap import results
-from floodmap.labels import rle_decode
+from floodmap.labels import CELL, rle_decode
 
 ALPHA = 0.1
 
@@ -27,19 +27,21 @@ def load_chips(labels_path, probs_path):
     missing = [r['chip_id'] for r in recs if r['chip_id'] not in row]
     if missing:
         raise SystemExit(f'no probabilities for {len(missing)} labelled chips: {missing[:5]}')
-    p, chips = z['p'], []
+    p, chips, blocks = z['p'], [], []
     for r in recs:
         y = rle_decode(r['rle'])
         ok = y >= 0                                    # -1 = unsure
         if ok.any():
             chips.append((p[row[r['chip_id']]][ok], y[ok]))
-    print(f'{len(recs)} finished chips, {len(chips)} with labelled pixels')
-    return chips
+            # 2 x 2 chip blocks, as labels.split_for: some cells were exported on several dates
+            blocks.append(f"{int(r['e'] // (2 * CELL))}_{int(r['n'] // (2 * CELL))}")
+    print(f'{len(recs)} finished chips, {len(chips)} with labelled pixels, in {len(set(blocks))} blocks')
+    return chips, blocks
 
 
 def main(labels_path, probs_path, out=results.DATA / 'paper'):
     q = json.loads((results.DATA / 'stage2d' / 'thresholds.json').read_text())
-    curve = R.recalibration_curve(load_chips(labels_path, probs_path), {m: q[f'{m}_{ALPHA}'] for m in R.METHODS},
+    curve = R.recalibration_curve(*load_chips(labels_path, probs_path), {m: q[f'{m}_{ALPHA}'] for m in R.METHODS},
                                   alpha=ALPHA)
     out.mkdir(parents=True, exist_ok=True)
     curve.to_csv(out / 'e1_splits.csv', index=False)

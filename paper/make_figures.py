@@ -70,7 +70,7 @@ def sindh_map():
     axs[0].axis(lims)                                        # the bar sits below the map: keep both panels the same size
     fig.legend(handles=[Patch(fc=c, ec='#777777', lw=0.4, label=t) for c, t in (
         (cols[1], '{water}'), (cols[2], '{dry}'), (cols[3], '{water, dry}'), (cols[4], 'permanent water'),
-        (cols[5], 'slope > 5°'))], loc='lower center', ncol=3, frameon=False, fontsize=7, handlelength=1.2)
+        (cols[5], 'slope ≥ 5°'))], loc='lower center', ncol=3, frameon=False, fontsize=7, handlelength=1.2)
     fig.subplots_adjust(left=0, right=1, top=0.94, bottom=0.16, wspace=0.04)
     save(fig, 'sindh_sets')
 
@@ -85,6 +85,7 @@ def e1(summary: pd.DataFrame, out=OUT, alpha=0.1):
         for i, m in enumerate(COL):
             for lab in ('local', 'source'):
                 d = summary.query('method == @m and labels == @lab').set_index('k').loc[ks]
+                d = d.where(d.finite_share == 1)       # infinite thresholds cover everything: not a result, so not drawn
                 x = np.arange(len(ks)) + (i - 1) * 0.22 + (0.07 if lab == 'source' else -0.03)
                 ax.errorbar(x, d[col], [d[col] - d[f'{col}_lo'], d[f'{col}_hi'] - d[col]], color=COL[m], lw=0.8,
                             ls=LS[m] if lab == 'local' else 'none', marker=MK[m], ms=3.2, elinewidth=0.7,

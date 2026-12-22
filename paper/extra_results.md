@@ -1,7 +1,7 @@
 # Extra results (E3–E5), for a longer version
 
 **None of these has been run.** The brief puts E2–E5 after E1, and E1 needs hand-labelled Sindh chips. On 23 Dec 2026 none
-of the 93 chips had been labelled: the labeller's database was empty and no export was found.
+of the 93 chips (`data/sindh_label_chips_index.csv`) had been labelled: the labeller's database was empty and no export was found.
 
 | Experiment | Needs, beyond E1 |
 |---|---|
@@ -18,4 +18,6 @@ of the 93 chips had been labelled: the labeller's database was empty and no expo
 3. `python paper/run_e1.py labels.json sindh_chip_probs.npz`, then `python paper/build.py`.
 4. Add the E1 numbers to `paper/make_numbers.py`, and the figure `local_labels.pdf` and text to `main.tex`.
 
-With n chips, the largest k is n − 10. For k = 40 to be possible, at least 50 chips must be labelled.
+Splits keep blocks of 2 × 2 cells together, because the 93 chips cover only 68 distinct cells (20 cells were exported on two
+or three dates). With n labelled chips the largest k is n − 10 − (largest block − 1). The largest block has 5 chips, so
+k = 40 needs up to 54 labelled chips, and all 93 would allow k = 79.

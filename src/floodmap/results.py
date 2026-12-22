@@ -94,6 +94,9 @@ EXPECTED = {
     'stage2d_pixel90_test_icc': (0.181, 0.001),
     'stage2d_pixel90_test_icc_water': (0.539, 0.001),
     'stage2d_pixel90_test_effective_pixels': (466, 1),
+    'stage2d_pixel90_test_effective_water_pixels': (41, 1),
+    'stage2d_chip_minus_pixel90_test_water': (0.156, 0.001),
+    'stage2d_mondrian_minus_chip90_test_water': (0.057, 0.001),
     'stage2d_pixel90_test_water_chips_reaching': (0.145, 0.001),
     'stage2d_mondrian90_test_water_chips_reaching': (0.41, 0.001),
     'stage2d_chip90_test_water_chips_reaching': (0.289, 0.001),
@@ -238,9 +241,10 @@ def stage2d_extra() -> dict:
     return out
 
 
-def stage2d_dependence(reps: int = 2000, seed: int = 0) -> pd.DataFrame:
-    """How alike pixels of one chip are in being covered or not: intraclass correlation (95% chip bootstrap), the
-    number of independent pixels with the same information, and the share of chips whose *water* pixels reach target."""
+def stage2d_dependence(reps: int = 2000, seed: int = 0, min_water: int = 5000) -> pd.DataFrame:
+    """How alike pixels of one chip are in being covered or not: intraclass correlation and the number of independent
+    pixels with the same information (95% chip bootstrap), for all pixels and for water; and the share of chips whose
+    *water* pixels reach target, over chips with any water and over chips with at least ``min_water`` water pixels."""
     from .uncertainty import chip_bootstrap, effective_pixels, icc
     c = pd.read_csv(DATA / 'stage2d' / 'conformal_chips.csv').query("split in ('test', 'bolivia')")
     rows = []
@@ -251,14 +255,32 @@ def stage2d_dependence(reps: int = 2000, seed: int = 0) -> pd.DataFrame:
         for name, h, t in (('icc', hit, n), ('icc_water', whit, w)):
             idx = np.random.default_rng(seed).integers(0, len(d), (reps, len(d)))
             row[name] = icc(h, t)
-            row[f'{name}_lo'], row[f'{name}_hi'] = np.quantile([icc(h[i], t[i]) for i in idx], [0.025, 0.975])
-        row['effective_pixels'] = effective_pixels(n, row['icc'])
+            boot = np.array([icc(h[i], t[i]) for i in idx])
+            row[f'{name}_lo'], row[f'{name}_hi'] = np.quantile(boot, [0.025, 0.975])
+            eff = name.replace('icc', 'effective_pixels')
+            row[eff] = effective_pixels(t, row[name])
+            row[f'{eff}_lo'], row[f'{eff}_hi'] = np.quantile([effective_pixels(t[i], r) for i, r in zip(idx, boot)],
+                                                             [0.025, 0.975])
         has = w > 0
         reach = (d.coverage_water[has] >= 1 - a).astype(float)
         row['water_chips'], row['water_chips_reaching'] = int(has.sum()), float(reach.mean())
         row['water_chips_reaching_lo'], row['water_chips_reaching_hi'] = chip_bootstrap(reach, np.ones(len(reach)))
+        big = w[has] >= min_water
+        row['big_water_chips'], row['big_water_chips_reaching'] = int(big.sum()), float(reach[big].mean())
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+def stage2d_paired(better: str, worse: str, alpha: float = 0.1, split: str = 'test', reps: int = 5000, seed: int = 0):
+    """Water coverage of one calibration minus another on the same chips: (difference, lo, hi), paired chip bootstrap."""
+    c = pd.read_csv(DATA / 'stage2d' / 'conformal_chips.csv').query('split == @split and alpha == @alpha')
+    a, b = (c[c.method == m].set_index('chip') for m in (better, worse))
+    b = b.loc[a.index]
+    w = (a.pixels * a.water_share).to_numpy()
+    d = (a.coverage_water.fillna(0) - b.coverage_water.fillna(0)).to_numpy() * w
+    idx = np.random.default_rng(seed).integers(0, len(w), (reps, len(w)))
+    lo, hi = np.quantile(d[idx].sum(1) / w[idx].sum(1), [0.025, 0.975])
+    return float(d.sum() / w.sum()), float(lo), float(hi)
 
 
 def stage2d_dependence_headline() -> dict:
@@ -267,7 +289,10 @@ def stage2d_dependence_headline() -> dict:
     out = dict(stage2d_pixel90_test_icc=round(float(p.icc), 3), stage2d_pixel90_test_icc_ci_lo=round(float(p.icc_lo), 2),
                stage2d_pixel90_test_icc_ci_hi=round(float(p.icc_hi), 2),
                stage2d_pixel90_test_icc_water=round(float(p.icc_water), 3),
-               stage2d_pixel90_test_effective_pixels=round(float(p.effective_pixels)))
+               stage2d_pixel90_test_effective_pixels=round(float(p.effective_pixels)),
+               stage2d_pixel90_test_effective_water_pixels=round(float(p.effective_pixels_water)),
+               stage2d_chip_minus_pixel90_test_water=round(stage2d_paired('chip', 'pixel')[0], 3),
+               stage2d_mondrian_minus_chip90_test_water=round(stage2d_paired('mondrian', 'chip')[0], 3))
     for m in ('pixel', 'mondrian', 'chip'):
         out[f'stage2d_{m}90_test_water_chips_reaching'] = round(float(r.loc[(m, 0.1, 'test'), 'water_chips_reaching']), 3)
     return out

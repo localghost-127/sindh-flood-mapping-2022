@@ -18,7 +18,7 @@ Points to be careful about:
 - They report that a budget of 5 is infeasible under their rule. Our per-chip method has the same limit: at a 90%
   target it needs at least 9 chips. Per-class and pooled thresholds exist at k = 5, but without a chip-level guarantee.
 - Their held-out events include Pakistan (28 chips), not Sindh 2022.
-- They retrain per fold, so no target event is in training. Our test events are also in training; only Bolivia is not.
+- They retrain per fold, so no target event is in training. Our test events are also in training; only Bolivia is not. The draft says so in its Data section.
 
 **Li, Matgen, Chini 2026**, IEEE TGRS 64, doi 10.1109/TGRS.2026.3661208. *Read: abstract only.*
 - Does: a density-aware network flags out-of-distribution inputs and abstains; conformal risk control at a level
