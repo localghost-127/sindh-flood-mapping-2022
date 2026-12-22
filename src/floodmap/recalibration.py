@@ -6,7 +6,8 @@ compare with thresholds from the source data (Sen1Floods11) on the same test chi
 Probabilities are stored as float16, which has few distinct values in [0, 1], so each chip is reduced to pixel counts
 per distinct value. For float16 input that is exact: tests/test_recalibration.py checks it against uncertainty.py.
 
-Chips on the same or neighbouring ground must not sit on both sides of a split, so whole groups of chips are kept apart.
+Whole groups of chips stay on one side of a split, so the same ground is never in both.
+Neighbouring groups can still be split.
 """
 from __future__ import annotations
 
@@ -99,7 +100,8 @@ def recalibration_curve(chips, groups, source, ks=(5, 10, 20, 40), alpha=0.1, re
             for m in METHODS:
                 local = thresholds(m, g, W[cal], D[cal], alpha, cs[cal])
                 for lab, q in (('local', local), ('source', source[m])):
-                    rows.append(dict(k=k, rep=rep, test_chips=test.size, method=m, labels=lab, finite=bool(np.isfinite(q).all()),
+                    rows.append(dict(k=k, rep=rep, cal_groups=np.unique(gid[cal]).size, test_chips=test.size,
+                                     method=m, labels=lab, finite=bool(np.isfinite(q).all()),
                                      **evaluate(g, W[test], D[test], *q, alpha)))
     return pd.DataFrame(rows)
 
@@ -110,5 +112,5 @@ def summarise(curve: pd.DataFrame) -> pd.DataFrame:
     cols = ['coverage', 'coverage_water', 'chips_reaching_target', 'water_chips_reaching_target', 'set_size']
     by = curve.groupby(['k', 'method', 'labels'])
     out = [by[cols].mean(), by[cols].quantile(0.025).add_suffix('_lo'), by[cols].quantile(0.975).add_suffix('_hi'),
-           by['finite'].mean().rename('finite_share'), by.size().rename('splits')]
+           by['finite'].mean().rename('finite_share'), by['cal_groups'].mean(), by.size().rename('splits')]
     return pd.concat(out, axis=1).reset_index()

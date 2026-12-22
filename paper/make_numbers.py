@@ -108,6 +108,7 @@ def numbers() -> dict:
         out[key + 'WaterReach'] = pct(dep.loc[(m, a, sp), 'water_chips_reaching'], 0)
         out[key + 'WaterReachci'] = ci(dep.loc[(m, a, sp)], 'water_chips_reaching', lambda x: pct(x, 0))
         out[key + 'BigWaterReach'] = pct(dep.loc[(m, a, sp), 'big_water_chips_reaching'], 0)
+        out[key + 'BigWaterReachci'] = ci(dep.loc[(m, a, sp)], 'big_water_chips_reaching', lambda x: pct(x, 0))
         out[key + 'Uncertain'] = pct(cf.loc[(m, a, sp), 'uncertain'])
         out[key + 'Empty'] = pct(cf.loc[(m, a, sp), 'empty'])
         out[key + 'QWater'], out[key + 'QDry'] = (f3(cf.loc[(m, a, sp), q]) for q in ('q_water', 'q_dry'))

@@ -267,6 +267,7 @@ def stage2d_dependence(reps: int = 2000, seed: int = 0, min_water: int = 5000) -
         row['water_chips_reaching_lo'], row['water_chips_reaching_hi'] = chip_bootstrap(reach, np.ones(len(reach)))
         big = w[has] >= min_water
         row['big_water_chips'], row['big_water_chips_reaching'] = int(big.sum()), float(reach[big].mean())
+        row['big_water_chips_reaching_lo'], row['big_water_chips_reaching_hi'] = chip_bootstrap(reach[big], np.ones(big.sum()))
         rows.append(row)
     return pd.DataFrame(rows)
 

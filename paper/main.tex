@@ -128,8 +128,8 @@ independent ones.
 
 \subsection{Local Recalibration}\label{sec:local}
 To find how many local labels a new event needs, we draw $k$ local chips, set the thresholds on them alone, and test on
-other local chips. Chips are drawn in blocks of two by two cells, and no block has chips on both sides, because
-neighbouring chips and repeated dates show nearly the same ground. We repeat this \SplitsPerK{} times for each
+other local chips. Chips are drawn in blocks of two by two cells, and no block has chips on both sides, so the
+same ground never appears in both. Adjacent blocks can still be split, which may flatter local coverage slightly. We repeat this \SplitsPerK{} times for each
 $k\in\{\Ks\}$ and for the largest $k$ that always leaves \MinTest{} test chips. The same test chips are also scored with the thresholds from Sen1Floods11. We report
 the mean and the central 95\% range across splits. Splits reuse the same chips, so this range describes sensitivity to
 the choice of chips, not a confidence interval for new ones. The per-chip method needs $k\geq(1-\alpha)/\alpha$ chips for
@@ -194,10 +194,10 @@ water coverage rises to \ChpNinetyTestWater{} \ChpNinetyTestWaterci{}, a paired 
 calibration. Per-class calibration still covers more water, by \ClassMinusChip.
 
 Both raise the share of chips that reach 90\% coverage of their own water, but under either it stays below half of the test
-chips: \ClsNinetyTestWaterReach{} \ClsNinetyTestWaterReachci{} per class and \ChpNinetyTestWaterReach{}
+chips with water: \ClsNinetyTestWaterReach{} \ClsNinetyTestWaterReachci{} per class and \ChpNinetyTestWaterReach{}
 \ChpNinetyTestWaterReachci{} per chip. Chips with very little water weigh on this share. Among the \BigWaterChips{} chips with
-at least \MinWater{} water pixels it is \PixNinetyTestBigWaterReach{} pooled, \ClsNinetyTestBigWaterReach{} per class and
-\ChpNinetyTestBigWaterReach{} per chip. At a 95\% target the ordering is the same (Table~\ref{tab:coverage}).
+at least \MinWater{} water pixels it is \PixNinetyTestBigWaterReach{} \PixNinetyTestBigWaterReachci{} pooled, \ClsNinetyTestBigWaterReach{}
+\ClsNinetyTestBigWaterReachci{} per class and \ChpNinetyTestBigWaterReach{} \ChpNinetyTestBigWaterReachci{} per chip. At a 95\% target the ordering is the same (Table~\ref{tab:coverage}).
 
 \subsection{A New Event}
 Bolivia is not exchangeable with the calibration chips, so no guarantee applies. It is one event: the intervals describe

@@ -21,3 +21,12 @@ of the 93 chips (`data/sindh_label_chips_index.csv`) had been labelled: the labe
 Splits keep blocks of 2 × 2 cells together, because the 93 chips cover only 68 distinct cells (20 cells were exported on two
 or three dates). With n labelled chips the largest k is n − 10 − (largest block − 1). The largest block has 5 chips, so
 k = 40 needs up to 54 labelled chips, and all 93 would allow k = 79.
+
+Before any E1 number is quoted:
+
+- Repeat it with larger blocks. 2 × 2 blocks keep the same ground out of both sides, but neighbours across a block edge can
+  still be split. If coverage drops with larger blocks, report that.
+- Give the number of blocks next to k (`cal_groups` in the output). Chips in one block are not independent, so the per-chip
+  guarantee is only approximate for local chips.
+- Don't quote a mean where `finite_share` is below 1: those splits include infinite thresholds, which cover everything. The
+  figure leaves such points out; its caption must say so.
