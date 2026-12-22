@@ -81,9 +81,8 @@ where does that confidence stop being honest?
 
 - The guarantee only covers new chips from the same pool of Sen1Floods11 events, and only on average across them:
   not any one event, not any one class (unless calibrated per class), and not Bolivia or Sindh.
-- The validation chips that set the thresholds also chose each model's best training epoch, which can make coverage
-  slightly optimistic. Test coverage was on target, so the effect looks small; a separate calibration set would
-  remove it.
+- I used the validation chips both to pick each model's checkpoint and to set the thresholds; test coverage came out
+  on target, which suggests the effect is small.
 - Pakistan is six chips from one event; Sindh is one scene. UNOSAT is a reference, not ground truth, and it misses
   some riverbed water.
 - Every set here is a band of predicted probability; conformal chooses where the band edges go. I couldn't separate

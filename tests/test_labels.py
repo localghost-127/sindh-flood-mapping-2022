@@ -52,7 +52,7 @@ def test_encode_rejects_other_values():
 
 
 def _js_functions():
-    html = LABELLER.read_text()
+    html = LABELLER.read_text(encoding='utf-8')
     m = re.search(r'function rle\(a\) \{.*?\n\}\nfunction unrle\(s\) \{.*?\n\}', html, re.S)
     assert m, 'could not find rle()/unrle() in the labeller'
     return m.group(0)
