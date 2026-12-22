@@ -1,0 +1,230 @@
+% GRSL letter: 5 pages including references, at most 4 figures.
+% Every number comes from numbers.tex or table_coverage.tex (paper/make_numbers.py). Do not type numbers here:
+% tests/test_paper.py checks this. TODO(me) marks what the author writes; \pending marks results that do not exist yet.
+\documentclass[journal]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,booktabs,graphicx,xcolor,url,cite}
+\graphicspath{{figures/}}
+\input{numbers.tex}
+\newcommand{\pending}[1]{\textcolor{red}{[PENDING: #1]}}
+\newcommand{\todo}[1]{\textcolor{blue}{[TODO: #1]}}
+
+\begin{document}
+\title{What Pixel-Level Coverage Hides: Conformal Prediction for SAR Flood Maps}
+\author{Syed~M.~Abubakar%
+\thanks{\todo{affiliation, e-mail, ORCID}}}
+\maketitle
+
+\begin{abstract}
+% TODO(me): write last. Facts available now:
+%  - pooled calibration: \PixNinetyTestCov pixel coverage, \PixNinetyTestWater on water, \PixNinetyTestReach of chips
+%  - per-class fixes pooled water, per-chip fixes chips, neither fixes both
+%  - the local-label claim for Sindh needs E1 (hand labels) and cannot be made yet
+\todo{abstract, after the local-label experiment}
+\end{abstract}
+\begin{IEEEkeywords}
+Conformal prediction, flood mapping, Sentinel-1, synthetic aperture radar, uncertainty.
+\end{IEEEkeywords}
+
+\section{Introduction}
+% TODO(me): turn these bullets into prose.
+\begin{itemize}
+\item Flood maps from SAR are used in emergencies; users need to know where a map is unreliable.
+\item Conformal prediction turns any model's output into sets with a coverage guarantee \cite{angelopoulos2023gentle},
+      and is starting to be used for flood maps \cite{konidakis2025,li2026,nisfer2026}.
+\item The guarantee assumes exchangeable units. Pixels in one image are not exchangeable with pixels in another.
+\item Question: what does on-target pixel coverage hide, which calibration repairs which failure, and how many local
+      labels does a new event need?
+\item Contributions: \todo{three short items, once the local-label experiment is done}
+\end{itemize}
+
+\section{Related Work}
+% TODO(me): paper/related_work_notes.md has two lines per paper.
+\begin{itemize}
+\item Conformal prediction and conditional validity \cite{angelopoulos2023gentle,vovk2013,vovk2022book}; grouped data
+      \cite{dunn2023}; risk control \cite{angelopoulos2024crc,angelopoulos2025ltt}; covariate shift
+      \cite{tibshirani2019}.
+\item Flood mapping: Sentinel-2 sets \cite{konidakis2025}; SAR with out-of-distribution abstention \cite{li2026};
+      a recalibrated omission threshold under event shift \cite{nisfer2026}, the closest work.
+\end{itemize}
+
+\section{Data}
+\subsection{Sen1Floods11}
+Sen1Floods11 \cite{bonafilia2020} provides hand-labelled chips of $\ChipSize\times\ChipSize$ pixels at \PixelSize~m
+with Sentinel-1 VV and VH backscatter. We use its published split: \TrainChips{} chips for training, \ValidChips{} for
+validation and \TestChips{} for testing. Validation and test chips come from the same \Events{} flood events. A further
+\BoliviaChips{} chips from Bolivia, an event absent from the other splits, measure transfer to a new event. Labels mark
+all surface water, permanent water included. We drop pixels without a label; \ValidLabelled{} validation and
+\TestLabelled{} test chips have labelled pixels. The test chips hold \TestPixelsMillion{}~million labelled pixels, of
+which \TestWaterShare{} are water.
+
+\subsection{Sindh \SindhYear}
+The application area is Dadu district in Sindh, Pakistan, during the \SindhYear{} floods. The input is the per-pixel
+median of Sentinel-1 images from \SindhStart{} to \SindhEnd{}, without speckle filtering. We exclude permanent water
+and slopes of \SlopeMax$^\circ$ or more. As a reference we use the UNOSAT flood map of \UnosatDate{}, drawn from
+Sentinel-2 images, over the \CompareKm~km$^2$ that it covers and that were cloud-free. It is an independent estimate,
+not ground truth, and its date does not match the radar composite exactly.
+
+For local recalibration, \SindhChipsPlanned{} chips of the Sen1Floods11 size were drawn from Sindh in five strata, to
+be labelled by hand from Sentinel-2 images taken at most one day apart. \pending{no chip has been labelled yet; report how many
+are, and the self-agreement on repeated chips}
+
+\section{Method}
+\subsection{Segmentation Model}
+The model is a U-Net \cite{ronneberger2015} with a ResNet-34 encoder \cite{he2016}, pretrained on ImageNet and trained on
+VV and VH for \Epochs{} epochs. We keep the epoch with the best validation intersection over union (IoU) and average the
+water probabilities of three training seeds. This average, $p(x)$, is fixed in everything that follows. Its water IoU is
+\TestIoU{} on the test chips and \BoliviaIoU{} on Bolivia.
+
+\subsection{Prediction Sets}
+For a pixel $x$ with label $y$, the score is one minus the probability of the true label:
+\begin{equation}
+s(x,y)=\begin{cases}1-p(x), & y=\text{water}\\ p(x), & y=\text{dry.}\end{cases}
+\end{equation}
+Given thresholds $q_{\text{water}}$ and $q_{\text{dry}}$, the set for a pixel holds every label whose score is at most
+its threshold. A set can be $\{\text{water}\}$, $\{\text{dry}\}$, both (the map is undecided) or empty (neither label
+fits). Split conformal prediction \cite{angelopoulos2023gentle} takes as threshold the
+$\lceil(n+1)(1-\alpha)\rceil$-th smallest of $n$ calibration scores. If the calibration units and the new unit are
+exchangeable, the new unit is covered with probability at least $1-\alpha$. What counts as a unit is a choice, and we
+compare three. All use the validation chips.
+
+\textit{Pooled.} Every labelled pixel is a unit and both labels share one threshold. This is the standard recipe.
+
+\textit{Per class.} Water pixels set $q_{\text{water}}$ and dry pixels set $q_{\text{dry}}$. This is class-conditional,
+or Mondrian, conformal prediction \cite{vovk2013,vovk2022book}. It targets coverage within each class.
+
+\textit{Per chip.} The chip is the unit. A chip's score is the smallest threshold that covers a share $1-\alpha$ of its
+labelled pixels, and the shared threshold is the conformal quantile of the \ValidLabelled{} chip scores. If chips are
+exchangeable, a new chip has at least a share $1-\alpha$ of its pixels covered, with probability at least $1-\alpha$.
+Treating the group rather than the observation as the exchangeable unit follows work on hierarchical data
+\cite{dunn2023}.
+
+The validation chips also chose the training epoch, so they are not fully independent of the model. This would tend to
+lower test coverage.
+
+\subsection{Evaluation}
+We report coverage at two levels: the share of labelled pixels whose true label is in the set, and the share of chips
+with at least $1-\alpha$ of their pixels covered. We compute both over all pixels and over water pixels only. Set size
+is the mean number of labels per pixel, from zero to two.
+
+Pixels in a chip are correlated, so intervals come from a bootstrap that resamples whole chips (\BootDraws{} draws,
+percentile intervals at the 95\% level). They are conditional on the one calibration set. To measure the dependence we
+use the intraclass correlation $\rho$ of the event ``this pixel is covered'', estimated by one-way analysis of variance
+with chips as groups. With $n_i$ labelled pixels in chip $i$ and $N=\sum_i n_i$, the pixels carry about as much
+information as
+\begin{equation}
+N_{\text{eff}}=\frac{N}{1+\left(\sum_i n_i^2/N-1\right)\rho}
+\end{equation}
+independent ones.
+
+\subsection{Local Recalibration}\label{sec:local}
+To find how many local labels a new event needs, we draw $k$ local chips at random, set the thresholds on them alone, and
+test on the remaining local chips. We repeat this \SplitsPerK{} times for each $k\in\{\Ks\}$ and for the largest $k$
+that leaves \MinTest{} test chips. The same test chips are also scored with the thresholds from Sen1Floods11. We report
+the mean and the central 95\% range across splits. Splits reuse the same chips, so this range describes sensitivity to
+the choice of chips, not a confidence interval for new ones. The per-chip method needs $k\geq(1-\alpha)/\alpha$ chips for
+a finite threshold; with fewer, every pixel gets both labels.
+
+\section{Results}
+\begin{table*}[t]
+\centering
+\caption{Coverage of the three calibrations. All thresholds come from the Sen1Floods11 validation chips. ``Chips'' is
+the share of chips that reach the target on their own pixels. Brackets: 95\% chip-bootstrap intervals.}
+\label{tab:coverage}
+\footnotesize
+\begin{tabular}{@{}lllccccc@{}}
+\toprule
+Split (chips) & Target & Calibration & Coverage, pixels & Coverage, water & Chips, all pixels & Chips, water pixels & Set size\\
+\midrule
+\input{table_coverage.tex}
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{chip_coverage}
+\caption{Share of test chips whose own coverage is at most the value on the horizontal axis, at a 90\% target (dotted
+line). Lower curves are better. (a)~All labelled pixels. (b)~Water pixels only, for the \WaterChips{} chips that contain
+water.}
+\label{fig:chips}
+\end{figure}
+
+\subsection{On-Target Coverage Hides Two Failures}
+At a 90\% target, pooled calibration covers \PixNinetyTestCov{} \PixNinetyTestCovci{} of test pixels
+(Table~\ref{tab:coverage}). Judged by this number alone, the map is calibrated. Two failures lie underneath.
+
+The first is by class. Only \PixNinetyTestWater{} \PixNinetyTestWaterci{} of water pixels are covered. Water is
+\TestWaterShare{} of the pixels, so high coverage of dry land hides the loss.
+
+The second is by chip. Only \PixNinetyTestReach{} \PixNinetyTestReachci{} of test chips have at least 90\% of their
+pixels covered (Fig.~\ref{fig:chips}a). A user who receives one chip has a much weaker promise than the pooled number
+suggests.
+
+The two failures compound. Counting only water pixels, \PixNinetyTestWaterReach{} \PixNinetyTestWaterReachci{} of the
+\WaterChips{} test chips with water reach the target (Fig.~\ref{fig:chips}b).
+
+\subsection{Pixels Within a Chip Are Strongly Dependent}
+The intraclass correlation of coverage is \ICC{} \ICCci{} over all test pixels and \ICCWater{} \ICCWaterci{} over water
+pixels. By this measure the \TestPixelsMillion{}~million test pixels carry about as much information as \EffectivePixels{}
+independent ones. An interval that treated pixels as independent would be far too narrow.
+
+\subsection{Each Calibration Repairs Its Own Failure Only}
+Per-class calibration raises water coverage to \ClsNinetyTestWater{} \ClsNinetyTestWaterci{} at the same pixel coverage.
+It does not help chips: \ClsNinetyTestReach{} \ClsNinetyTestReachci{} of them reach the target.
+
+Per-chip calibration brings \ChpNinetyTestReach{} \ChpNinetyTestReachci{} of chips to the target, in line with its
+guarantee. It over-covers pixels (\ChpNinetyTestCov{}) with slightly larger sets, and its water coverage, \ChpNinetyTestWater{}
+\ChpNinetyTestWaterci{}, stays lower than that of per-class calibration.
+
+Neither gives most chips 90\% coverage of their own water: \ClsNinetyTestWaterReach{} of chips reach it per class and
+\ChpNinetyTestWaterReach{} per chip. The pattern is the same at a 95\% target (Table~\ref{tab:coverage}).
+
+\subsection{A New Event}
+Bolivia is not exchangeable with the calibration chips, so no guarantee applies. Pooled coverage falls to
+\PixNinetyBoliviaCov{} \PixNinetyBoliviaCovci{}, and water coverage to \PixNinetyBoliviaWater{} \PixNinetyBoliviaWaterci{}.
+Per-class water coverage (\ClsNinetyBoliviaWater{} \ClsNinetyBoliviaWaterci{}) and the share of chips reaching the target
+per chip (\ChpNinetyBoliviaReach{} \ChpNinetyBoliviaReachci{}) are below 90\%, but with \BoliviaChips{} chips their
+intervals include it.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{sindh_sets}
+\caption{Prediction sets at a 95\% target for Dadu district, Sindh, \SindhStart{} to \SindhEnd{} \SindhYear{}, with
+thresholds from Sen1Floods11. Permanent water and steep slopes are excluded.}
+\label{fig:sindh}
+\end{figure}
+
+\subsection{Sindh \SindhYear{} With Sen1Floods11 Thresholds}
+The choice of unit changes what the map says (Fig.~\ref{fig:sindh}). At a 95\% target, per-class sets leave
+\SindhClsBox{} of the mapped land undecided and per-chip sets leave \SindhChpBox{}.
+
+It also changes where the doubt falls. Where the network and UNOSAT disagree, \SindhChpDisagree{} of the area is undecided
+under per-chip sets, against \SindhChpAgree{} where they agree. Under per-class sets the order reverses:
+\SindhClsDisagree{} against \SindhClsAgree{}. The reason is mechanical. The per-class water threshold is lenient and the
+dry threshold strict, so every pixel the network calls water gets the set $\{\text{water}\}$, false alarms included. The
+per-chip threshold leaves all intermediate probabilities undecided.
+
+Measured against UNOSAT, per-class sets cover \SindhClsCov{} of pixels and per-chip sets \SindhChpCov{}. This is one scene
+and an imperfect reference, so we give no interval and do not read it as a test of the guarantee.
+
+\subsection{Local Labels}
+\pending{The experiment of Section~\ref{sec:local} needs hand-labelled Sindh chips. Coverage against $k$, one figure, goes here.
+Until then the paper makes no claim about how many local labels restore coverage.}
+
+\section{Discussion}
+% TODO(me): turn these bullets into prose.
+\begin{itemize}
+\item Report coverage at the level at which the map is used, next to the pixel number, and always for water.
+\item The two repairs do not combine by themselves. A per-chip guarantee on water pixels is the natural next step.
+\item Nisfer \textit{et al.}\ \cite{nisfer2026} find that recalibrating an omission threshold on a few local groups meets
+      the target in most splits only by mapping every valid pixel as water. Our local-label result must be read against that.
+\item Limits: one calibration set, also used to choose the epoch; \BoliviaChips{} chips from one new event; one Sindh
+      scene without hand labels; labels include permanent water.
+\end{itemize}
+
+\section*{Acknowledgment}
+AI assistance (Anthropic's Claude) was used for code and drafting; the author checked all methods, results and text.
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+\end{document}

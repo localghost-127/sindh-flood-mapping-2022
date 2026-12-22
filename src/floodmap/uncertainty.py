@@ -143,6 +143,27 @@ def chip_bootstrap(hits, totals, reps: int = 5000, level: float = 0.95, seed: in
     return tuple(float(x) for x in np.quantile(stat, [(1 - level) / 2, (1 + level) / 2]))
 
 
+def icc(hits, totals) -> float:
+    """Intraclass correlation of a yes/no pixel outcome within chips (one-way ANOVA estimator, unequal chip sizes).
+
+    0 = pixels in a chip are no more alike than pixels from different chips; 1 = a chip is all hits or all misses.
+    One entry per chip: hits = covered pixels, totals = pixels. Chips with no pixels are dropped.
+    """
+    h, n = np.asarray(hits, np.float64), np.asarray(totals, np.float64)
+    h, n = h[n > 0], n[n > 0]
+    k, N, p = n.size, n.sum(), h / n
+    msb = np.sum(n * (p - h.sum() / N) ** 2) / (k - 1)
+    msw = np.sum(n * p * (1 - p)) / (N - k)
+    n0 = (N - np.sum(n ** 2) / N) / (k - 1)
+    return float((msb - msw) / (msb + (n0 - 1) * msw))
+
+
+def effective_pixels(totals, rho: float) -> float:
+    """Independent pixels carrying the same information as these clustered ones: N / (1 + (sum n^2 / N - 1) rho)."""
+    n = np.asarray(totals, np.float64)
+    return float(n.sum() / (1 + (np.sum(n ** 2) / n.sum() - 1) * rho))
+
+
 def set_summary(sets, y=None) -> dict:
     """Shares of each set type, and (if labels given) coverage overall and per true class."""
     sets = np.asarray(sets).ravel()

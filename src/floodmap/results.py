@@ -90,6 +90,13 @@ EXPECTED = {
     'stage2d_sindh_chip95_agree_uncertain': (0.218, 0.001),
     'stage2d_sindh_mondrian90_land_empty': (0.076, 0.001),
     'stage2d_pakistan_largest_chip_water_share': (0.864, 0.001),
+    # Stage 2d: dependence between pixels of one chip (paper/)
+    'stage2d_pixel90_test_icc': (0.181, 0.001),
+    'stage2d_pixel90_test_icc_water': (0.539, 0.001),
+    'stage2d_pixel90_test_effective_pixels': (466, 1),
+    'stage2d_pixel90_test_water_chips_reaching': (0.145, 0.001),
+    'stage2d_mondrian90_test_water_chips_reaching': (0.41, 0.001),
+    'stage2d_chip90_test_water_chips_reaching': (0.289, 0.001),
     'stage4_peak_people_millions': (1.20, 0.005),
     'stage4_peak_window_start': ('2022-09-11', None),
     'stage4_people_ge8_windows_thousands': (429, 1),
@@ -231,6 +238,41 @@ def stage2d_extra() -> dict:
     return out
 
 
+def stage2d_dependence(reps: int = 2000, seed: int = 0) -> pd.DataFrame:
+    """How alike pixels of one chip are in being covered or not: intraclass correlation (95% chip bootstrap), the
+    number of independent pixels with the same information, and the share of chips whose *water* pixels reach target."""
+    from .uncertainty import chip_bootstrap, effective_pixels, icc
+    c = pd.read_csv(DATA / 'stage2d' / 'conformal_chips.csv').query("split in ('test', 'bolivia')")
+    rows = []
+    for (m, a, sp), d in c.groupby(['method', 'alpha', 'split']):
+        n, w = d.pixels.to_numpy(float), (d.pixels * d.water_share).to_numpy()
+        hit, whit = d.coverage.to_numpy() * n, d.coverage_water.fillna(0).to_numpy() * w
+        row = dict(method=m, alpha=a, split=sp)
+        for name, h, t in (('icc', hit, n), ('icc_water', whit, w)):
+            idx = np.random.default_rng(seed).integers(0, len(d), (reps, len(d)))
+            row[name] = icc(h, t)
+            row[f'{name}_lo'], row[f'{name}_hi'] = np.quantile([icc(h[i], t[i]) for i in idx], [0.025, 0.975])
+        row['effective_pixels'] = effective_pixels(n, row['icc'])
+        has = w > 0
+        reach = (d.coverage_water[has] >= 1 - a).astype(float)
+        row['water_chips'], row['water_chips_reaching'] = int(has.sum()), float(reach.mean())
+        row['water_chips_reaching_lo'], row['water_chips_reaching_hi'] = chip_bootstrap(reach, np.ones(len(reach)))
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def stage2d_dependence_headline() -> dict:
+    r = stage2d_dependence().set_index(['method', 'alpha', 'split'])
+    p = r.loc[('pixel', 0.1, 'test')]
+    out = dict(stage2d_pixel90_test_icc=round(float(p.icc), 3), stage2d_pixel90_test_icc_ci_lo=round(float(p.icc_lo), 2),
+               stage2d_pixel90_test_icc_ci_hi=round(float(p.icc_hi), 2),
+               stage2d_pixel90_test_icc_water=round(float(p.icc_water), 3),
+               stage2d_pixel90_test_effective_pixels=round(float(p.effective_pixels)))
+    for m in ('pixel', 'mondrian', 'chip'):
+        out[f'stage2d_{m}90_test_water_chips_reaching'] = round(float(r.loc[(m, 0.1, 'test'), 'water_chips_reaching']), 3)
+    return out
+
+
 def stage4() -> dict:
     w = pd.read_csv(DATA / 'exposure_by_window_2022.csv')
     d = pd.read_csv(DATA / 'exposure_by_duration_2022.csv')
@@ -260,7 +302,7 @@ def unosat_raster() -> dict:
 
 
 def compute(include_raster: bool = True) -> dict:
-    out = {**stage1(), **stage2b(), **stage2d(), **stage2d_extra(), **stage4()}
+    out = {**stage1(), **stage2b(), **stage2d(), **stage2d_extra(), **stage2d_dependence_headline(), **stage4()}
     if include_raster:
         try:
             out.update(unosat_raster())

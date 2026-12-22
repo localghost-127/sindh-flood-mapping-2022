@@ -138,3 +138,17 @@ def test_chip_bootstrap_interval():
     assert lo < hits.sum() / tot.sum() < hi
     lo6, hi6 = U.chip_bootstrap(hits[:6], tot[:6])
     assert hi6 - lo6 > hi - lo
+
+
+def test_icc_recovers_known_clustering():
+    # chip rates ~ Beta(a, b) give a true within-chip correlation of 1 / (a + b + 1)
+    rng = np.random.default_rng(8)
+    n = rng.integers(200, 2000, 4000)
+    assert U.icc(rng.binomial(n, rng.beta(3, 1, n.size)), n) == pytest.approx(0.2, abs=0.015)
+    assert U.icc(rng.binomial(n, 0.9), n) == pytest.approx(0, abs=0.001)
+    assert U.icc([10, 0, 10, 0, 0], [10, 10, 10, 10, 0]) == pytest.approx(1)          # all-or-nothing chips
+
+
+def test_effective_pixels_limits():
+    assert U.effective_pixels([100] * 10, 0) == pytest.approx(1000)     # no clustering: every pixel counts
+    assert U.effective_pixels([100] * 10, 1) == pytest.approx(10)       # full clustering: one per chip
