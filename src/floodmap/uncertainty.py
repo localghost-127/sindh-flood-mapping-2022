@@ -86,7 +86,7 @@ def conformal_quantile(s, alpha: float) -> float:
     """The ceil((n + 1)(1 - alpha))-th smallest of n calibration scores; inf if that exceeds n (too few scores)."""
     s = np.asarray(s, np.float64).ravel()
     n = s.size
-    k = int(np.ceil((n + 1) * (1 - alpha)))
+    k = int(np.ceil(round((n + 1) * (1 - alpha), 9)))   # round first: 20 * (1 - 0.95) is 1.0000000000000009 in floats
     if n == 0 or k > n:
         return float('inf')
     return float(np.partition(s, k - 1)[k - 1])
@@ -108,6 +108,8 @@ def calibrate_mondrian(p, y, alpha: float) -> tuple[float, float]:
 def chip_score(p, y, alpha: float) -> float:
     """Smallest threshold that covers at least a (1 - alpha) share of one chip's pixels."""
     s = np.sort(scores(np.asarray(p).ravel(), np.asarray(y).ravel()))
+    if s.size == 0:
+        raise ValueError('chip has no labelled pixels')
     return float(s[int(np.ceil((1 - alpha) * s.size)) - 1])
 
 
@@ -125,6 +127,20 @@ def prediction_sets(p, q_water: float, q_dry: float):
     """Per-pixel set code: water is in the set if 1 - p <= q_water, dry if p <= q_dry."""
     p = np.asarray(p, np.float64)
     return ((1 - p <= q_water) * WATER + (p <= q_dry) * DRY).astype(np.uint8)
+
+
+def chip_bootstrap(hits, totals, reps: int = 5000, level: float = 0.95, seed: int = 0) -> tuple[float, float]:
+    """Percentile interval for sum(hits) / sum(totals), resampling whole chips with replacement.
+
+    One entry per chip: e.g. hits = covered water pixels, totals = water pixels; or hits = 1 if the chip reached the
+    target, totals = 1. Resampling chips (not pixels) keeps the within-chip correlation.
+    """
+    hits, totals = np.asarray(hits, np.float64), np.asarray(totals, np.float64)
+    idx = np.random.default_rng(seed).integers(0, hits.size, (reps, hits.size))
+    with np.errstate(invalid='ignore'):
+        stat = hits[idx].sum(1) / totals[idx].sum(1)
+    stat = stat[np.isfinite(stat)]                     # draws with no water pixels at all carry no information
+    return tuple(float(x) for x in np.quantile(stat, [(1 - level) / 2, (1 + level) / 2]))
 
 
 def set_summary(sets, y=None) -> dict:

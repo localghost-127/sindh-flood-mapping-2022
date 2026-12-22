@@ -10,7 +10,7 @@ northern Pakistan's mountain lakes are changing.** Dadu district, Sindh, Pakista
 ![Google Earth Engine](https://img.shields.io/badge/Google%20Earth%20Engine-JavaScript-4285F4)
 ![PyTorch](https://img.shields.io/badge/PyTorch-U--Net%20ResNet--34-EE4C2C)
 ![Dataset](https://img.shields.io/badge/training-Sen1Floods11-555555)
-![Tests](https://img.shields.io/badge/tests-50%20passing-2ea44f)
+![Tests](https://img.shields.io/badge/tests-52%20passing-2ea44f)
 ![Checks](https://github.com/localghost-127/sindh-flood-mapping-2022/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/code-MIT-lightgrey)
 
@@ -26,7 +26,7 @@ inundated vegetation.
 | 1 · Change detection | How far did the 2022 flood spread, and for how long? | Peak 3,863 km²; a quarter still under water in late December | Done | [stage1](notes/stage1.md) |
 | 2 · U-Net | Does deep learning beat classic methods? | IoU 0.82 vs 0.72 against UNOSAT; every method fails on Pakistan chips | Done | [stage2](notes/stage2.md) |
 | 2b · Before + after | Does giving the model the pre-flood image fix Pakistan? | No: helps on unseen Bolivia (+0.07), worse on Pakistan. The gap is training data | Done | [stage2b](notes/stage2b.md) |
-| 2d · Uncertainty | Can the map say how sure it is, and is that honest? | Calibrated after temperature scaling; conformal sets hit 90% on test but cover 63% of Pakistan water | Done | [stage2d](notes/stage2d.md) |
+| 2d · Uncertainty | Can the map say how sure it is, and is that honest? | Close to calibrated on test; 90% sets hit 0.900 on test but cover 68% of water; doubt lands on the foothills | Done | [stage2d](notes/stage2d.md) |
 | 2c · Sindh labels | Do Pakistan-labelled chips fix it? | 93 chips exported, labelling tool built | In progress | [protocol](docs/labelling_protocol.md) |
 | 3 · Mountain lakes | Are lakes in the north growing? | 2,689 lakes; no overall trend, glacier-adjacent ones included; 7 grow steadily | First pass | [stage3](notes/stage3.md) |
 | 4 · Exposure | Who was in the water? | ~1.2 M people in flooded areas at the peak; ~430,000 for 3+ months | First pass | [stage4](notes/stage4.md) |
@@ -171,20 +171,21 @@ in `tools/labeller/` and `docs/labelling_protocol.md`.
 ### Does the map know when it's wrong? (Stage 2d)
 
 The Stage 2b U-Net (3 seeds, post-event only), checked for calibration and wrapped in conformal prediction sets:
-`{water}`, `{dry}` or `{water, dry}` per pixel, with thresholds from the validation split. Details:
-[`notes/stage2d.md`](notes/stage2d.md); the coverage proof: [`notes/stage2d_derivation.md`](notes/stage2d_derivation.md).
+`{water}`, `{dry}` or `{water, dry}` per pixel, with thresholds from the validation split. Intervals are 95% chip
+bootstraps. Details: [`notes/stage2d.md`](notes/stage2d.md); the coverage proof:
+[`notes/stage2d_derivation.md`](notes/stage2d_derivation.md).
 
-- **Close to calibrated, slightly overconfident.** Temperature T = 1.17 for the 3-seed ensemble; test ECE 0.018 → 0.013.
-  On the Pakistan chips ECE stays at 0.066 after scaling, and the error is one-sided (water under-called), which
-  temperature scaling can't fix.
-- **The coverage guarantee holds where it should.** 90% sets cover 0.900 of test pixels. But that average hides
-  water: 0.679. Per-class (Mondrian) sets cover 0.892 of water pixels.
+- **Close to calibrated on test, slightly overconfident.** Temperature T = 1.17 for the 3-seed ensemble; test ECE
+  0.018 → 0.013. On the Pakistan chips ECE stays at 0.066, mostly from water the model calls dry.
+- **Coverage is on target for the test split as a whole**: 90% sets cover 0.900 [0.87, 0.92] of test pixels. That
+  average hides water: 0.679 [0.53, 0.80]. Per-class (Mondrian) sets cover 0.892 [0.82, 0.94] of water.
 - **Pixels aren't independent.** With pooled pixels only 64% of test chips reach 90% coverage; a chip-level version
-  gets 0.899 of chips there, at the price of bigger sets.
-- **It breaks under shift, on water.** Per-class 90% sets cover 0.877 of Bolivia water and 0.630 of Pakistan water.
-- **On Sindh, the choice of guarantee decides where the doubt goes.** Per-class 95% sets mark 9.8% of land uncertain
-  and none of the U-Net's disagreements with UNOSAT. Chip-level 95% sets mark 26.7% of land, including 63.6% of the
-  U-Net-only-vs-UNOSAT pixels (12.8% where they agree).
+  gets 0.899 [0.83, 0.96] of chips there, at the price of bigger sets.
+- **Small groups can't be judged.** Pakistan's per-class water coverage is 0.630 [0.45, 0.95]: one chip holds 86% of
+  its water, so 6 chips can't show whether the sets fail there.
+- **On Sindh, the choice of guarantee decides where the doubt goes.** Chip-level 95% sets mark 26.7% of land
+  uncertain: 47.9% of the Kirthar foothills zone (Stage 2's false alarms), 21.9% of the riverbed zone, and 67.5% of
+  pixels where the U-Net and UNOSAT disagree vs 21.8% where they agree. Per-class sets mark 7.0% vs 9.6%.
 
 <p align="center"><img src="docs/figures/stage2d_coverage.png" width="720" alt="Conformal coverage vs target by split"></p>
 <p align="center"><img src="docs/figures/stage2d_sindh_uncertainty.png" width="620" alt="Sindh uncertainty map"></p>

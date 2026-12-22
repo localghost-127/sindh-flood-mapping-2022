@@ -13,8 +13,9 @@ step is written out; the plain-language version of each line is next to it.
   where p̂(y | x) is the model's probability for the true label y. For a water pixel with P(water) = 0.9, the score
   is 0.1 (good fit); for a dry pixel with P(water) = 0.9, it is 0.9 (bad fit).
   *Plain language: a score is "how surprised the model is by the truth".*
-- **Calibration set**: n labelled examples (X₁, Y₁), …, (Xₙ, Yₙ), not used for training. Their scores are
-  S₁, …, Sₙ, with Sᵢ = s(Xᵢ, Yᵢ).
+- **Calibration set**: n labelled examples (X₁, Y₁), …, (Xₙ, Yₙ), not used for training *or for choosing the model*.
+  Their scores are S₁, …, Sₙ, with Sᵢ = s(Xᵢ, Yᵢ). (In Stage 2d this holds only approximately: the validation
+  chips also picked each seed's best epoch. See section 8.)
 - **New example**: (Xₙ₊₁, Yₙ₊₁). We see Xₙ₊₁ but not Yₙ₊₁. Its score Sₙ₊₁ = s(Xₙ₊₁, Yₙ₊₁) is unknown to us
   because it depends on the true label.
 - Miscoverage level α (0.10 for 90% coverage, 0.05 for 95%).
@@ -51,8 +52,9 @@ distribution: only about where Sₙ₊₁ lands among the scores.
 change if we shuffle their order. Independent draws from one distribution (i.i.d.) are exchangeable; exchangeable is
 slightly weaker (it allows, e.g., sampling without replacement from a fixed pool).
 
-Because the score function is fixed (it was trained on *other* data), applying it to each pair keeps exchangeability:
-S₁, …, Sₙ₊₁ are exchangeable too.
+Because the score function is fixed (it was trained, and chosen, on *other* data), applying it to each pair keeps
+exchangeability: S₁, …, Sₙ₊₁ are exchangeable too. If the calibration data helped choose the model, the model fits
+them slightly better than a new point, their scores are slightly too small, and coverage can dip below 1 − α.
 
 *Plain language: nothing distinguishes the new example from the calibration examples. It could have been any of them.*
 
@@ -89,7 +91,9 @@ new score are "covered" positions.*
 very slightly too small and lose the guarantee.
 
 **Ties.** If scores can tie, "Sₙ₊₁ ≤ S₍ₖ₎" can only become *easier* (ties count as covered), so the lower bound still
-holds. The upper bound below needs no ties (or random tie-breaking).
+holds. The upper bound below needs no ties (or random tie-breaking). Stage 2d's ensemble probabilities come from
+float16 logits and have many ties, so for the pixel and Mondrian versions only the lower bound is guaranteed (the
+effect is tiny: validation coverage is 0.9000007).
 
 ## 7. The upper bound: it doesn't over-cover by much
 
@@ -99,8 +103,14 @@ Since k is the ceiling of (n + 1)(1 − α), it exceeds that number by less than
 
 With no ties: 1 − α ≤ P(covered) < 1 − α + 1/(n + 1), usually written ≤ 1 − α + 1/(n + 1).
 
-*Plain language: with 86 calibration chips (Stage 2d's validation chips that have labels), the coverage is between
-90% and 90% + 1/87 ≈ 91.1%. With millions of calibration pixels, 1/(n + 1) is negligible.*
+*Plain language: for the chip-level version (section 9, n = 86 labelled validation chips, no ties among the chip
+scores), the probability that a new chip is ≥ 90% covered is between 90% and 90% + 1/87 ≈ 91.1%. With millions of
+calibration pixels, 1/(n + 1) is negligible.*
+
+Both bounds are averages over the random calibration set. For the one calibration set we actually have, the
+probability is itself random: Beta(k, n + 1 − k) distributed across calibration sets. With n = 86 that is
+Beta(79, 8) at α = 0.10 (95% of calibration sets give a value in [0.839, 0.959]) and Beta(83, 4) at α = 0.05
+([0.901, 0.987]). So 86 chips pin the per-chip coverage down only to within a few percentage points.
 
 ## 8. What the guarantee does and doesn't say
 
@@ -109,15 +119,17 @@ With no ties: 1 − α ≤ P(covered) < 1 − α + 1/(n + 1), usually written �
   uses:
   - **Mondrian (class-conditional) conformal**: run the recipe separately on water pixels and on dry pixels. The same
     proof, applied within each class (exchangeability within the class), gives ≥ 1 − α coverage for water pixels and
-    for dry pixels separately.
+    for dry pixels separately. Caveat: it needs *pixels* within a class to be exchangeable, which fails for the same
+    reason as in section 9; read Mondrian's per-class coverage as approximate.
   - **Chip-level conformal** (section 9).
 - **One new point at a time.** The probability is over the calibration set *and* the new point. For a single fixed
   calibration set, realised coverage on a big test set fluctuates around a value whose average is ≥ 1 − α. (Its
   distribution over calibration sets is a Beta distribution: see "study further".)
 - **Any model.** A bad model gives big sets (many "uncertain"), not broken coverage. Calibration of the
   probabilities is not needed for the guarantee.
-- **Exchangeability is the whole assumption.** If the new data come from a different distribution (Bolivia, Pakistan,
-  Sindh), step 4 fails and nothing above holds. That is the "where does it break" part of Stage 2d.
+- **Exchangeability is the whole assumption.** If the new data come from a different distribution (Bolivia, Sindh),
+  step 4 fails and nothing above holds. A subgroup of the same pool (the Pakistan test chips) is a different case:
+  exchangeability holds, but marginal coverage says nothing about any one subgroup.
 
 ## 9. Pixels are not exchangeable: the chip-level version
 
@@ -126,7 +138,9 @@ it struggles on many of its pixels at once. Shuffling pixels between chips chang
 are **not** exchangeable. Treating 23 million validation pixels as n = 23 million independent points overstates how
 much information we have: the realised coverage on a new chip can be far from the pixel average.
 
-Chips (drawn as part of the same random split) are a more defensible unit. The chip-level recipe:
+Chips are a more defensible unit. Sen1Floods11 assigned its chips to validation and test at random, so given the
+fixed pool of chips, validation and test chips are **exchangeable** (not independent: chips from one event share a
+lot). The guarantee therefore covers new chips drawn from this pool of events, not new events. The chip-level recipe:
 
 1. For each calibration chip j, compute Tⱼ = the smallest threshold that covers at least (1 − α) of its pixels
    (the ⌈(1 − α) mⱼ⌉-th smallest pixel score, mⱼ = labelled pixels in chip j).
@@ -136,14 +150,14 @@ Chips (drawn as part of the same random split) are a more defensible unit. The c
 **Guarantee** (same proof, with chips as the exchangeable units): P(Tₙ₊₁ ≤ q̂) ≥ 1 − δ, and Tₙ₊₁ ≤ q̂ means at least
 (1 − α) of the new chip's pixels are covered. So: *with probability ≥ 1 − δ, a new chip is at least (1 − α) covered.*
 Stage 2d uses δ = α. This is a stronger, per-chip promise, so it gives bigger sets. With n = 86 labelled validation
-chips the upper bound slack is 1/87 ≈ 0.011.
+chips the upper bound slack is 1/87 ≈ 0.011 (if the chip scores have no ties).
 
 ## 10. Study further
 
 - **Exchangeability vs i.i.d.**, and de Finetti's theorem (why exchangeable sequences look like i.i.d. given a hidden
   parameter).
-- **The Beta distribution of coverage given a calibration set**: conditional on the calibration set, coverage is
-  Beta(k, n + 1 − k) distributed (no ties). This tells you how much one particular calibration set can wobble;
+- **The Beta distribution of coverage given a calibration set**: the coverage you get *for a given calibration set*
+  is a random quantity across calibration sets, Beta(k, n + 1 − k) distributed (no ties). This tells you how much one particular calibration set can wobble;
   it's why 86 chips give a much less precise guarantee than millions of pixels.
 - **Conditional coverage is impossible in general** (Vovk 2012; Foygel Barber et al. 2021): no method can guarantee
   1 − α for every x without making infinite sets. Mondrian conformal is the practical compromise (coverage per group).

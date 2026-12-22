@@ -43,9 +43,9 @@ def test_stage2d_models_are_the_stage2b_models():
     assert cal.query("split == 'pakistan'").IoU.mean() == pytest.approx(results.EXPECTED['stage2b_pakistan_iou_post'][0], abs=0.0005)
 
 
-def test_stage2d_test_coverage_hits_the_split_conformal_bound():
-    # Test chips are exchangeable with validation chips: pooled coverage must sit in [1 - a, 1 - a + 1/(n+1)], n = pixels.
-    import pandas as pd
-    cf = pd.read_csv(results.DATA / 'stage2d' / 'conformal.csv').query("method != 'chip' and split == 'test'")
-    for _, r in cf.iterrows():
-        assert r.coverage == pytest.approx(r.target, abs=0.003)
+def test_stage2d_test_coverage_consistent_with_target():
+    # Pixels within a chip are correlated, so the 1/(n+1) pixel bound doesn't apply; the honest check is that the
+    # target lies inside the chip-bootstrap interval for the exchangeable test split.
+    ci = results.stage2d_intervals().query("split == 'test' and method != 'chip'")
+    for _, r in ci.iterrows():
+        assert r.coverage_lo <= 1 - r.alpha <= r.coverage_hi, (r.method, r.alpha)

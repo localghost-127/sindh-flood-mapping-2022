@@ -42,6 +42,12 @@ def test_conformal_quantile_rank():
     s = np.arange(1, 10) / 10           # 9 scores 0.1..0.9
     assert U.conformal_quantile(s, 0.2) == pytest.approx(0.8)   # ceil(10 * 0.8) = 8th smallest
     assert U.conformal_quantile(s, 0.05) == float('inf')         # ceil(10 * 0.95) = 10 > 9
+    assert U.conformal_quantile(np.arange(1, 20), 0.95) == 1     # ceil(20 * 0.05) = 1, not 2 (float rounding)
+
+
+def test_chip_score_rejects_empty_chip():
+    with pytest.raises(ValueError):
+        U.chip_score(np.array([]), np.array([]), 0.1)
 
 
 def test_sets_by_hand():
@@ -120,3 +126,15 @@ def test_temperature_does_not_change_binary_conformal_sets():
     a = U.prediction_sets(p[10_000:], *U.calibrate(p[:10_000], y[:10_000], 0.1))
     b = U.prediction_sets(pt[10_000:], *U.calibrate(pt[:10_000], y[:10_000], 0.1))
     assert (a == b).mean() > 0.999
+
+
+def test_chip_bootstrap_interval():
+    # identical chips: no spread; mixed chips: the interval contains the pooled value and widens with fewer chips
+    assert U.chip_bootstrap([9] * 10, [10] * 10) == pytest.approx((0.9, 0.9))
+    rng = np.random.default_rng(7)
+    tot = rng.integers(100, 1000, 60).astype(float)
+    hits = tot * rng.uniform(0.5, 1.0, 60)
+    lo, hi = U.chip_bootstrap(hits, tot)
+    assert lo < hits.sum() / tot.sum() < hi
+    lo6, hi6 = U.chip_bootstrap(hits[:6], tot[:6])
+    assert hi6 - lo6 > hi - lo
