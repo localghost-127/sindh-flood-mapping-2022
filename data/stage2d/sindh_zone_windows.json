@@ -1,0 +1,63 @@
+{
+ "source": "gee/measure_sentinel2_agreement.js ZONES (Stage 2), lon/lat bounding box projected to the export grid",
+ "crs": "EPSG:32642",
+ "transform": [
+  10.0,
+  0.0,
+  350320.0,
+  0.0,
+  -10.0,
+  3009480.0
+ ],
+ "step": 6,
+ "zones": {
+  "riverbed": {
+   "lonlat": [
+    67.83,
+    26.35,
+    68.0,
+    26.88
+   ],
+   "rows": [
+    596,
+    1578
+   ],
+   "cols": [
+    548,
+    840
+   ]
+  },
+  "foothills": {
+   "lonlat": [
+    67.5,
+    26.55,
+    67.555,
+    26.95
+   ],
+   "rows": [
+    461,
+    1202
+   ],
+   "cols": [
+    4,
+    105
+   ]
+  },
+  "centre": {
+   "lonlat": [
+    67.65,
+    26.85,
+    67.85,
+    27.12
+   ],
+   "rows": [
+    150,
+    653
+   ],
+   "cols": [
+    259,
+    595
+   ]
+  }
+ }
+}

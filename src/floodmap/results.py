@@ -4,7 +4,7 @@
     python -m floodmap.results --json   # machine-readable
 
 Numbers that need a GPU or Earth Engine (U-Net training, scoring against UNOSAT in Earth Engine) can't be recomputed
-here; their result tables are checked instead (data/stage2b/*.csv). The expected values live in EXPECTED below and are
+here; their result tables are checked instead (data/stage2b/*.csv, data/stage2d/*). The expected values live in EXPECTED below and are
 the ones quoted in README.md and notes/.
 """
 from __future__ import annotations
@@ -32,6 +32,64 @@ EXPECTED = {
     'stage2b_pakistan_iou_postpre': (0.291, 0.001),
     'stage2b_sindh_iou_post': (0.823, 0.001),
     'stage2b_sindh_iou_postpre': (0.807, 0.001),
+    # Stage 2d: calibration and conformal (data/stage2d, notes/stage2d.md)
+    'stage2d_temperature_ensemble': (1.17, 0.001),
+    'stage2d_ensemble_test_iou': (0.691, 0.001),
+    'stage2d_ece_test_raw': (0.018, 0.001),
+    'stage2d_ece_test_scaled': (0.013, 0.001),
+    'stage2d_ece_bolivia_raw': (0.032, 0.001),
+    'stage2d_ece_bolivia_scaled': (0.025, 0.001),
+    'stage2d_ece_pakistan_raw': (0.076, 0.001),
+    'stage2d_ece_pakistan_scaled': (0.066, 0.001),
+    'stage2d_pixel90_test_coverage': (0.9, 0.001),
+    'stage2d_pixel90_test_water_coverage': (0.679, 0.001),
+    'stage2d_pixel90_test_chips_reaching': (0.64, 0.001),
+    'stage2d_mondrian90_test_water_coverage': (0.892, 0.001),
+    'stage2d_mondrian90_bolivia_water_coverage': (0.877, 0.001),
+    'stage2d_mondrian90_pakistan_water_coverage': (0.63, 0.001),
+    'stage2d_chip90_test_chips_reaching': (0.899, 0.001),
+    'stage2d_chip90_bolivia_chips_reaching': (0.733, 0.001),
+    'stage2d_mondrian95_test_water_coverage': (0.94, 0.001),
+    'stage2d_mondrian95_pakistan_water_coverage': (0.773, 0.001),
+    'stage2d_mondrian95_test_uncertain': (0.06, 0.001),
+    'stage2d_mondrian95_pakistan_uncertain': (0.126, 0.001),
+    'stage2d_sindh_mondrian95_land_uncertain': (0.098, 0.001),
+    'stage2d_sindh_mondrian95_unet_only_uncertain': (0.0, 0.001),
+    'stage2d_sindh_mondrian95_dry_coverage': (0.609, 0.001),
+    'stage2d_sindh_chip95_land_uncertain': (0.267, 0.001),
+    'stage2d_sindh_chip95_unet_only_uncertain': (0.636, 0.001),
+    'stage2d_sindh_chip95_agree_water_uncertain': (0.128, 0.001),
+    'stage2d_sindh_chip95_unet_not_cd_uncertain': (0.566, 0.001),
+    'stage2d_sindh_chip95_coverage': (0.96, 0.001),
+    # Stage 2d: chip-level bootstrap intervals (Monte Carlo, so ± 0.01) and Stage 2 zones on the Sindh map
+    'stage2d_mondrian90_pakistan_water_ci_lo': (0.45, 0.01),
+    'stage2d_mondrian90_pakistan_water_ci_hi': (0.95, 0.01),
+    'stage2d_mondrian90_bolivia_water_ci_lo': (0.76, 0.01),
+    'stage2d_mondrian90_bolivia_water_ci_hi': (0.94, 0.01),
+    'stage2d_pixel90_test_water_ci_lo': (0.53, 0.01),
+    'stage2d_pixel90_test_water_ci_hi': (0.8, 0.01),
+    'stage2d_pixel90_bolivia_ci_lo': (0.72, 0.01),
+    'stage2d_pixel90_bolivia_ci_hi': (0.9, 0.01),
+    'stage2d_chip90_test_reach_ci_lo': (0.83, 0.01),
+    'stage2d_chip90_test_reach_ci_hi': (0.96, 0.01),
+    'stage2d_sindh_mondrian95_whole_box_uncertain': (0.098, 0.001),
+    'stage2d_sindh_mondrian95_riverbed_uncertain': (0.094, 0.001),
+    'stage2d_sindh_mondrian95_foothills_uncertain': (0.161, 0.001),
+    'stage2d_sindh_mondrian95_centre_uncertain': (0.102, 0.001),
+    'stage2d_sindh_chip95_whole_box_uncertain': (0.267, 0.001),
+    'stage2d_sindh_chip95_riverbed_uncertain': (0.219, 0.001),
+    'stage2d_sindh_chip95_foothills_uncertain': (0.479, 0.001),
+    'stage2d_sindh_chip95_centre_uncertain': (0.372, 0.001),
+    'stage2d_pixel90_test_ci_lo': (0.87, 0.01),
+    'stage2d_pixel90_test_ci_hi': (0.92, 0.01),
+    'stage2d_mondrian90_test_water_ci_lo': (0.82, 0.01),
+    'stage2d_mondrian90_test_water_ci_hi': (0.94, 0.01),
+    'stage2d_sindh_mondrian95_disagree_uncertain': (0.07, 0.001),
+    'stage2d_sindh_mondrian95_agree_uncertain': (0.096, 0.001),
+    'stage2d_sindh_chip95_disagree_uncertain': (0.675, 0.001),
+    'stage2d_sindh_chip95_agree_uncertain': (0.218, 0.001),
+    'stage2d_sindh_mondrian90_land_empty': (0.076, 0.001),
+    'stage2d_pakistan_largest_chip_water_share': (0.864, 0.001),
     'stage4_peak_people_millions': (1.20, 0.005),
     'stage4_peak_window_start': ('2022-09-11', None),
     'stage4_people_ge8_windows_thousands': (429, 1),
@@ -66,6 +124,113 @@ def stage2b() -> dict:
                 stage2b_sindh_iou_postpre=float(sd.loc['U-Net post+pre', 'IoU']))
 
 
+def stage2d() -> dict:
+    d = DATA / 'stage2d'
+    cal = pd.read_csv(d / 'calibration.csv').query("model == 'ensemble'").set_index(['split', 'calibrated'])
+    cf = pd.read_csv(d / 'conformal.csv').set_index(['method', 'alpha', 'split'])
+    zn = pd.read_csv(d / 'sindh_zones.csv').set_index(['method', 'alpha', 'zone'])
+    sv = pd.read_csv(d / 'sindh_vs_unosat.csv').query("what == 'conformal vs UNOSAT'").set_index(['method', 'alpha'])
+    T = json.loads((d / 'temperature.json').read_text())
+    r = lambda x: round(float(x), 3)
+    out = dict(stage2d_temperature_ensemble=r(T['ensemble']), stage2d_ensemble_test_iou=r(cal.loc[('test', False), 'IoU']))
+    for sp in ('test', 'bolivia', 'pakistan'):
+        out[f'stage2d_ece_{sp}_raw'] = r(cal.loc[(sp, False), 'ECE'])
+        out[f'stage2d_ece_{sp}_scaled'] = r(cal.loc[(sp, True), 'ECE'])
+    out.update(
+        stage2d_pixel90_test_coverage=r(cf.loc[('pixel', 0.1, 'test'), 'coverage']),
+        stage2d_pixel90_test_water_coverage=r(cf.loc[('pixel', 0.1, 'test'), 'coverage_water']),
+        stage2d_pixel90_test_chips_reaching=r(cf.loc[('pixel', 0.1, 'test'), 'chips_reaching_target']),
+        stage2d_mondrian90_test_water_coverage=r(cf.loc[('mondrian', 0.1, 'test'), 'coverage_water']),
+        stage2d_mondrian90_bolivia_water_coverage=r(cf.loc[('mondrian', 0.1, 'bolivia'), 'coverage_water']),
+        stage2d_mondrian90_pakistan_water_coverage=r(cf.loc[('mondrian', 0.1, 'pakistan'), 'coverage_water']),
+        stage2d_chip90_test_chips_reaching=r(cf.loc[('chip', 0.1, 'test'), 'chips_reaching_target']),
+        stage2d_chip90_bolivia_chips_reaching=r(cf.loc[('chip', 0.1, 'bolivia'), 'chips_reaching_target']),
+        stage2d_mondrian95_test_water_coverage=r(cf.loc[('mondrian', 0.05, 'test'), 'coverage_water']),
+        stage2d_mondrian95_pakistan_water_coverage=r(cf.loc[('mondrian', 0.05, 'pakistan'), 'coverage_water']),
+        stage2d_mondrian95_test_uncertain=r(cf.loc[('mondrian', 0.05, 'test'), 'uncertain']),
+        stage2d_mondrian95_pakistan_uncertain=r(cf.loc[('mondrian', 0.05, 'pakistan'), 'uncertain']),
+        stage2d_sindh_mondrian95_land_uncertain=r(zn.loc[('mondrian', 0.05, 'all mapped land'), 'uncertain']),
+        stage2d_sindh_mondrian95_unet_only_uncertain=r(zn.loc[('mondrian', 0.05, 'vs UNOSAT: U-Net only (false alarm?)'), 'uncertain']),
+        stage2d_sindh_mondrian95_dry_coverage=r(sv.loc[('mondrian', 0.05), 'coverage_dry']),
+        stage2d_sindh_chip95_land_uncertain=r(zn.loc[('chip', 0.05, 'all mapped land'), 'uncertain']),
+        stage2d_sindh_chip95_unet_only_uncertain=r(zn.loc[('chip', 0.05, 'vs UNOSAT: U-Net only (false alarm?)'), 'uncertain']),
+        stage2d_sindh_chip95_agree_water_uncertain=r(zn.loc[('chip', 0.05, 'vs UNOSAT: agree water'), 'uncertain']),
+        stage2d_sindh_chip95_unet_not_cd_uncertain=r(zn.loc[('chip', 0.05, 'U-Net water, change detection dry'), 'uncertain']),
+        stage2d_sindh_chip95_coverage=r(sv.loc[('chip', 0.05), 'coverage']),
+    )
+    return out
+
+
+def stage2d_intervals() -> pd.DataFrame:
+    """Chip-level bootstrap 95% intervals for coverage, water coverage and share of chips reaching the target."""
+    from .uncertainty import chip_bootstrap
+    c = pd.read_csv(DATA / 'stage2d' / 'conformal_chips.csv').query("split != 'valid'")
+    c = c.assign(water_px=c.pixels * c.water_share)
+    c = c.assign(water_hit=c.coverage_water.fillna(0) * c.water_px, hit=c.coverage * c.pixels)
+    rows = []
+    for (m, a, sp), d in c.groupby(['method', 'alpha', 'split']):
+        reach = (d.coverage >= 1 - a).astype(float)
+        row = dict(method=m, alpha=a, split=sp, chips=len(d))
+        for name, h, t in (('coverage', d.hit, d.pixels), ('coverage_water', d.water_hit, d.water_px),
+                           ('chips_reaching_target', reach, np.ones(len(d)))):
+            row[name] = float(h.sum() / t.sum())
+            row[f'{name}_lo'], row[f'{name}_hi'] = chip_bootstrap(h, t)
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
+def stage2d_zones() -> pd.DataFrame:
+    """Set shares inside the three Stage 2 zones (gee/measure_sentinel2_agreement.js), on the downsampled Sindh grid."""
+    d = DATA / 'stage2d'
+    z = np.load(d / 'sindh_sets_small.npz')
+    win = json.loads((d / 'sindh_zone_windows.json').read_text())['zones']
+    rows = []
+    for key in (k for k in z.files if k != 'step'):
+        m, a = key.rsplit('_', 1)
+        for zone, w in [('whole box', None), *win.items()]:
+            g = z[key] if w is None else z[key][w['rows'][0]:w['rows'][1], w['cols'][0]:w['cols'][1]]
+            land = g[g <= 3]                              # 4 permanent water, 5 steep, 255 outside: not mapped
+            rows.append(dict(method=m, alpha=float(a), zone=zone, pixels=land.size,
+                             **{k: float((land == v).mean()) for k, v in (('water_only', 1), ('dry_only', 2),
+                                                                          ('uncertain', 3), ('empty', 0))}))
+    return pd.DataFrame(rows)
+
+
+def stage2d_extra() -> dict:
+    ci = stage2d_intervals().set_index(['method', 'alpha', 'split'])
+    zn = stage2d_zones().set_index(['method', 'alpha', 'zone'])
+    r2 = lambda x: round(float(x), 2)
+    out = {}
+    for (m, a, sp, col, name) in (('mondrian', 0.1, 'pakistan', 'coverage_water', 'mondrian90_pakistan_water'),
+                                  ('mondrian', 0.1, 'bolivia', 'coverage_water', 'mondrian90_bolivia_water'),
+                                  ('pixel', 0.1, 'test', 'coverage_water', 'pixel90_test_water'),
+                                  ('pixel', 0.1, 'bolivia', 'coverage', 'pixel90_bolivia'),
+                                  ('chip', 0.1, 'test', 'chips_reaching_target', 'chip90_test_reach')):
+        out[f'stage2d_{name}_ci_lo'] = r2(ci.loc[(m, a, sp), f'{col}_lo'])
+        out[f'stage2d_{name}_ci_hi'] = r2(ci.loc[(m, a, sp), f'{col}_hi'])
+    for m, a, sp, col, name in (('pixel', 0.1, 'test', 'coverage', 'pixel90_test'),
+                                ('mondrian', 0.1, 'test', 'coverage_water', 'mondrian90_test_water')):
+        out[f'stage2d_{name}_ci_lo'] = r2(ci.loc[(m, a, sp), f'{col}_lo'])
+        out[f'stage2d_{name}_ci_hi'] = r2(ci.loc[(m, a, sp), f'{col}_hi'])
+    # Sindh: share uncertain where the U-Net disagrees with UNOSAT (either way) vs where they agree (water or dry)
+    sz = pd.read_csv(DATA / 'stage2d' / 'sindh_zones.csv').set_index(['method', 'alpha', 'zone'])
+    pool = lambda m, zs: float(sum(sz.loc[(m, 0.05, z), 'km2'] * sz.loc[(m, 0.05, z), 'uncertain'] for z in zs)
+                               / sum(sz.loc[(m, 0.05, z), 'km2'] for z in zs))
+    dis = ('vs UNOSAT: U-Net only (false alarm?)', 'vs UNOSAT: UNOSAT only (miss?)')
+    agr = ('vs UNOSAT: agree water', 'vs UNOSAT: agree dry')
+    for m in ('mondrian', 'chip'):
+        out[f'stage2d_sindh_{m}95_disagree_uncertain'] = round(pool(m, dis), 3)
+        out[f'stage2d_sindh_{m}95_agree_uncertain'] = round(pool(m, agr), 3)
+    out['stage2d_sindh_mondrian90_land_empty'] = round(float(sz.loc[('mondrian', 0.1, 'all mapped land'), 'empty']), 3)
+    c = pd.read_csv(DATA / 'stage2d' / 'conformal_chips.csv').query("split == 'pakistan' and method == 'pixel' and alpha == 0.1")
+    w = c.pixels * c.water_share
+    out['stage2d_pakistan_largest_chip_water_share'] = round(float(w.max() / w.sum()), 3)
+    for m in ('mondrian', 'chip'):
+        for zone in ('whole box', 'riverbed', 'foothills', 'centre'):
+            out[f'stage2d_sindh_{m}95_{zone.replace(" ", "_")}_uncertain'] = round(float(zn.loc[(m, 0.05, zone), 'uncertain']), 3)
+    return out
+
+
 def stage4() -> dict:
     w = pd.read_csv(DATA / 'exposure_by_window_2022.csv')
     d = pd.read_csv(DATA / 'exposure_by_duration_2022.csv')
@@ -95,7 +260,7 @@ def unosat_raster() -> dict:
 
 
 def compute(include_raster: bool = True) -> dict:
-    out = {**stage1(), **stage2b(), **stage4()}
+    out = {**stage1(), **stage2b(), **stage2d(), **stage2d_extra(), **stage4()}
     if include_raster:
         try:
             out.update(unosat_raster())
