@@ -65,6 +65,6 @@ ax.xaxis.set_major_formatter(mdates.DateFormatter('%b'))
 fig.text(0.035, 0.03, 'Caveats: population is a 2020 model estimate, not a census of who was there. Radar misses water under houses and trees,\n'
          'so flooded villages are likely undercounted. "In a flooded cell" is not the same as displaced.',
          fontsize=9, color=TXT2)
-fig.text(0.97, 0.015, 'github.com/DoozyDolphin/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
+fig.text(0.97, 0.015, 'github.com/localghost-127/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
 fig.savefig('../figures/exposure_2022.png', facecolor=BG)
 print('saved')

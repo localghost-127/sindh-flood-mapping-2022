@@ -11,7 +11,7 @@ northern Pakistan's mountain lakes are changing.** Dadu district, Sindh, Pakista
 ![PyTorch](https://img.shields.io/badge/PyTorch-U--Net%20ResNet--34-EE4C2C)
 ![Dataset](https://img.shields.io/badge/training-Sen1Floods11-555555)
 ![Tests](https://img.shields.io/badge/tests-35%20passing-2ea44f)
-![Checks](https://github.com/DoozyDolphin/sindh-flood-mapping-2022/actions/workflows/ci.yml/badge.svg)
+![Checks](https://github.com/localghost-127/sindh-flood-mapping-2022/actions/workflows/ci.yml/badge.svg)
 ![License](https://img.shields.io/badge/code-MIT-lightgrey)
 
 Against UNOSAT's expert flood map of 31 August 2022, a U-Net working from a single post-event radar image

@@ -118,7 +118,7 @@ fig.text(30 / W, 86 / H, 'Permanent water (JRC GSW, â‰¥ 10 months) and slopes â‰
          color=TXT2, fontsize=9.5, va='center')
 fig.text(30 / W, 52 / H, 'Contains modified Copernicus Sentinel-1 data (2022), processed in Google Earth Engine.',
          color=TXT2, fontsize=9.5, va='center')
-fig.text((W - 30) / W, 52 / H, 'github.com/DoozyDolphin/sindh-flood-mapping-2022', color=TXT2, fontsize=9.5, va='center', ha='right')
+fig.text((W - 30) / W, 52 / H, 'github.com/localghost-127/sindh-flood-mapping-2022', color=TXT2, fontsize=9.5, va='center', ha='right')
 
 def smooth(u): return u * u * (3 - 2 * u)
 

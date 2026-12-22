@@ -52,6 +52,6 @@ for j, (k, lab) in enumerate((('post', 'post-event only (2 bands)'), ('post+pre'
 fig.text(0.035, 0.04, 'Small dots: individual seeds. Big dots: means. The pre-event image helps on unseen Bolivia but not on '
          'Pakistan, which points at missing Pakistan-like training data,\nnot missing context. Pakistan and Sindh rows have '
          'few chips / one scene, so treat their differences as indicative.', fontsize=9, color=TXT2)
-fig.text(0.97, 0.012, 'github.com/DoozyDolphin/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
+fig.text(0.97, 0.012, 'github.com/localghost-127/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
 fig.savefig('../figures/stage2b_pre_event.png', facecolor=BG)
 print('saved')

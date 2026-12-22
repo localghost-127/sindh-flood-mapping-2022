@@ -73,6 +73,6 @@ for k, (_, r) in enumerate(trend.iterrows()):
 fig.text(0.035, 0.03, 'All mapped water bodies, incl. non-glacial ones (Satpara reservoir); 58% lie within 2 km of a GLIMS glacier, and that '
          'subset has no overall trend either (p = 0.46).\nThe box also covers areas outside Gilgit-Baltistan. ha = hectare '
          '(0.01 km²). Trends are least-squares slopes over all 7 years.', fontsize=8.8, color=TXT2)
-fig.text(0.97, 0.012, 'github.com/DoozyDolphin/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
+fig.text(0.97, 0.012, 'github.com/localghost-127/sindh-flood-mapping-2022', fontsize=9, color=TXT2, ha='right')
 fig.savefig(Path(__file__).resolve().parents[1] / 'figures' / 'stage3_lakes.png', facecolor=BG)
 print('saved')
