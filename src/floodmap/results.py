@@ -397,7 +397,7 @@ def paper_missed_water(min_water: int = 5000) -> pd.DataFrame:
                    water_share=d.water.sum() / d.pixels.sum(), area_ratio=d.flagged.sum() / d.water.sum())
         row.update(big_chips=int(big.sum()), mean_missed_big=loss[big].mean(), over_big=int(over[big].sum()))
         for name, h, t in (('mean_missed', loss, np.ones(len(w))), ('over_share', over, np.ones(len(w))),
-                           ('mean_missed_big', loss[big], np.ones(big.sum())), ('area_ratio', d.flagged, d.water)):
+                           ('mean_missed_big', loss[big], np.ones(big.sum())), ('over_share_big', over[big], np.ones(big.sum())), ('area_ratio', d.flagged, d.water)):
             row[f'{name}_lo'], row[f'{name}_hi'] = chip_bootstrap(h, t)
         rows.append(row)
     return pd.DataFrame(rows).set_index(['split', 'alpha', 'rule']).sort_index()

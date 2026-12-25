@@ -98,3 +98,10 @@ def test_e1_dry_run(tmp_path, monkeypatch):
     assert s.loc[bad, ['coverage', 'set_size_hi']].isna().all(axis=None) and s.loc[~bad, 'coverage'].notna().all()
     F.e1(s.query('block_cells == 2'), tmp_path)
     assert (tmp_path / 'local_labels.pdf').stat().st_size > 0
+
+
+@pytest.mark.parametrize('n, side, blocks, largest, k', [(93, 2, 41, 5, 79), (55, 2, 31, 4, 42), (93, 4, 14, 11, 73), (55, 4, 14, 9, 37)])
+def test_block_table_in_the_notes(n, side, blocks, largest, k):
+    ids = sorted(pd.read_csv(results.DATA / 'sindh_label_chips_index.csv').chip_id)[:n]           # the labeller's order
+    b = load('run_e1').block_ids([[int(v) * labels.CELL for v in i.split('_')[1].split(',')] for i in ids], side)
+    assert (len(set(b)), max(map(b.count, b)), n - 10 - max(map(b.count, b)) + 1) == (blocks, largest, k)

@@ -139,8 +139,9 @@ What this says:
 
 - **Nobody undecided:** the plain threshold beats pooled conformal. It covers 0.812 of test water against 0.679, because pooled calibration at 90% aims below the accuracy the model already has (0.955) and gives 8.0% of pixels an empty set.
 - **Per chip equals temperature scaling** at a matched share, as stated in advance. Spread is about as good.
-- **Per class is different but not better overall.** At the same undecided share it covers more water and less dry land. It moves errors from one class to the other.
-- So the conformal step does not find doubtful pixels better. It supplies the cut-off, and the guarantee where one applies.
+- **Empty sets change that comparison.** Counted as undecided instead of missed, pooled sets cover 0.910 of test water, and are then the same sets as temperature scaling at that share.
+- **Per class is different and costs more than it gains in pixels.** Against temperature scaling at the same undecided share (95% target) it loses 5.4 dry pixels for each water pixel gained on the test split and 2.7 on Bolivia. Coverage of all pixels changes by −0.026 [−0.034, −0.019] and −0.034 [−0.057, −0.015]. That can be worth it when missed water is the worse error.
+- So the conformal step does not find doubtful pixels better. It ties the cut-off to a coverage target, with a guarantee where one applies. Temperature scaling has a cut-off of its own, with no guarantee; here it is more cautious (more undecided, more water covered).
 
 ### Missed water per chip
 
@@ -148,42 +149,44 @@ What this says:
 
 | Split | Target | Rule | Calibration chips | Water if P ≥ | Mean missed share | Chips over target | Area ratio | Mean missed, chips with ≥ 5,000 water px |
 |---|---|---|---|---|---|---|---|---|
-| Test | 10% | threshold 0.5 |  | 0.500 | 0.398 [0.326, 0.468] | 60 of 83 | 0.99 [0.86, 1.10] | 0.264 [0.195, 0.339] (n = 45) |
-| Test | 10% | pooled |  | 0.907 | 0.582 [0.505, 0.652] | 71 of 83 | 0.75 [0.59, 0.87] | 0.449 [0.354, 0.545] (n = 45) |
-| Test | 10% | per class |  | 0.150 | 0.280 [0.215, 0.348] | 49 of 83 | 1.27 [1.15, 1.43] | 0.151 [0.104, 0.205] (n = 45) |
-| Test | 10% | per chip |  | 0.377 | 0.363 [0.292, 0.432] | 59 of 83 | 1.05 [0.93, 1.16] | 0.231 [0.168, 0.301] (n = 45) |
-| Test | 10% | risk control | 77 | 0.006 | 0.078 [0.046, 0.115] | 17 of 83 | 3.24 [2.58, 4.40] | 0.017 [0.007, 0.028] (n = 45) |
-| Test | 10% | risk control, dry chips count as zero loss | 86 | 0.007 | 0.090 [0.054, 0.131] | 18 of 83 | 3.02 [2.43, 4.07] | 0.021 [0.009, 0.034] (n = 45) |
-| Test | 10% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.028 | 0.171 [0.117, 0.229] | 31 of 83 | 1.88 [1.62, 2.33] | 0.059 [0.033, 0.090] (n = 45) |
-| Test | 5% | threshold 0.5 |  | 0.500 | 0.398 [0.326, 0.468] | 68 of 83 | 0.99 [0.86, 1.10] | 0.264 [0.195, 0.339] (n = 45) |
-| Test | 5% | pooled |  | 0.614 | 0.433 [0.358, 0.503] | 69 of 83 | 0.94 [0.80, 1.05] | 0.296 [0.221, 0.375] (n = 45) |
-| Test | 5% | per class |  | 0.039 | 0.194 [0.137, 0.255] | 43 of 83 | 1.70 [1.49, 2.05] | 0.074 [0.044, 0.109] (n = 45) |
-| Test | 5% | per chip |  | 0.066 | 0.229 [0.167, 0.293] | 50 of 83 | 1.49 [1.34, 1.74] | 0.101 [0.065, 0.143] (n = 45) |
-| Test | 5% | risk control | 77 | 0.003 | 0.034 [0.017, 0.054] | 14 of 83 | 4.61 [3.55, 6.56] | 0.004 [0.002, 0.008] (n = 45) |
-| Test | 5% | risk control, dry chips count as zero loss | 86 | 0.003 | 0.037 [0.019, 0.058] | 14 of 83 | 4.49 [3.46, 6.37] | 0.005 [0.002, 0.009] (n = 45) |
-| Test | 5% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.007 | 0.087 [0.051, 0.127] | 23 of 83 | 3.09 [2.48, 4.17] | 0.019 [0.009, 0.032] (n = 45) |
-| Bolivia | 10% | threshold 0.5 |  | 0.500 | 0.454 [0.275, 0.641] | 11 of 15 | 0.96 [0.83, 1.29] | 0.288 [0.144, 0.459] (n = 11) |
-| Bolivia | 10% | pooled |  | 0.907 | 0.655 [0.491, 0.815] | 14 of 15 | 0.49 [0.37, 0.69] | 0.532 [0.362, 0.708] (n = 11) |
-| Bolivia | 10% | per class |  | 0.150 | 0.323 [0.160, 0.505] | 9 of 15 | 1.38 [1.19, 1.89] | 0.149 [0.062, 0.260] (n = 11) |
-| Bolivia | 10% | per chip |  | 0.377 | 0.416 [0.243, 0.601] | 11 of 15 | 1.07 [0.92, 1.46] | 0.250 [0.120, 0.404] (n = 11) |
-| Bolivia | 10% | risk control | 77 | 0.006 | 0.137 [0.008, 0.312] | 3 of 15 | 3.23 [2.19, 6.45] | 0.007 [0.001, 0.017] (n = 11) |
-| Bolivia | 10% | risk control, dry chips count as zero loss | 86 | 0.007 | 0.143 [0.011, 0.315] | 3 of 15 | 3.06 [2.11, 5.99] | 0.009 [0.001, 0.023] (n = 11) |
-| Bolivia | 10% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.028 | 0.209 [0.053, 0.394] | 6 of 15 | 2.05 [1.59, 3.29] | 0.043 [0.009, 0.093] (n = 11) |
-| Bolivia | 5% | threshold 0.5 |  | 0.500 | 0.454 [0.275, 0.641] | 13 of 15 | 0.96 [0.83, 1.29] | 0.288 [0.144, 0.459] (n = 11) |
-| Bolivia | 5% | pooled |  | 0.614 | 0.502 [0.312, 0.703] | 13 of 15 | 0.85 [0.73, 1.10] | 0.326 [0.169, 0.511] (n = 11) |
-| Bolivia | 5% | per class |  | 0.039 | 0.229 [0.072, 0.415] | 6 of 15 | 1.86 [1.48, 2.84] | 0.057 [0.016, 0.118] (n = 11) |
-| Bolivia | 5% | per chip |  | 0.066 | 0.263 [0.104, 0.447] | 10 of 15 | 1.64 [1.36, 2.38] | 0.088 [0.032, 0.165] (n = 11) |
-| Bolivia | 5% | risk control | 77 | 0.003 | 0.043 [0.000, 0.124] | 1 of 15 | 4.34 [2.75, 9.71] | 0.001 [0.000, 0.002] (n = 11) |
-| Bolivia | 5% | risk control, dry chips count as zero loss | 86 | 0.003 | 0.056 [0.000, 0.165] | 1 of 15 | 4.25 [2.70, 9.39] | 0.001 [0.000, 0.002] (n = 11) |
-| Bolivia | 5% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.007 | 0.141 [0.010, 0.314] | 4 of 15 | 3.11 [2.13, 6.12] | 0.008 [0.001, 0.021] (n = 11) |
+| Test | 10% | threshold 0.5 |  | 0.500 | 0.398 [0.326, 0.468] | 60 of 83, 72% [63%, 82%] | 0.99 [0.86, 1.10] | 0.264 [0.195, 0.339] (n = 45) |
+| Test | 10% | pooled |  | 0.907 | 0.582 [0.505, 0.652] | 71 of 83, 86% [77%, 93%] | 0.75 [0.59, 0.87] | 0.449 [0.354, 0.545] (n = 45) |
+| Test | 10% | per class |  | 0.150 | 0.280 [0.215, 0.348] | 49 of 83, 59% [48%, 70%] | 1.27 [1.15, 1.43] | 0.151 [0.104, 0.205] (n = 45) |
+| Test | 10% | per chip |  | 0.377 | 0.363 [0.292, 0.432] | 59 of 83, 71% [60%, 81%] | 1.05 [0.93, 1.16] | 0.231 [0.168, 0.301] (n = 45) |
+| Test | 10% | risk control | 77 | 0.006 | 0.078 [0.046, 0.115] | 17 of 83, 20% [12%, 29%] | 3.24 [2.58, 4.40] | 0.017 [0.007, 0.028] (n = 45) |
+| Test | 10% | risk control, dry chips count as zero loss | 86 | 0.007 | 0.090 [0.054, 0.131] | 18 of 83, 22% [13%, 31%] | 3.02 [2.43, 4.07] | 0.021 [0.009, 0.034] (n = 45) |
+| Test | 10% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.028 | 0.171 [0.117, 0.229] | 31 of 83, 37% [28%, 48%] | 1.88 [1.62, 2.33] | 0.059 [0.033, 0.090] (n = 45) |
+| Test | 5% | threshold 0.5 |  | 0.500 | 0.398 [0.326, 0.468] | 68 of 83, 82% [72%, 90%] | 0.99 [0.86, 1.10] | 0.264 [0.195, 0.339] (n = 45) |
+| Test | 5% | pooled |  | 0.614 | 0.433 [0.358, 0.503] | 69 of 83, 83% [73%, 90%] | 0.94 [0.80, 1.05] | 0.296 [0.221, 0.375] (n = 45) |
+| Test | 5% | per class |  | 0.039 | 0.194 [0.137, 0.255] | 43 of 83, 52% [41%, 63%] | 1.70 [1.49, 2.05] | 0.074 [0.044, 0.109] (n = 45) |
+| Test | 5% | per chip |  | 0.066 | 0.229 [0.167, 0.293] | 50 of 83, 60% [49%, 71%] | 1.49 [1.34, 1.74] | 0.101 [0.065, 0.143] (n = 45) |
+| Test | 5% | risk control | 77 | 0.003 | 0.034 [0.017, 0.054] | 14 of 83, 17% [10%, 25%] | 4.61 [3.55, 6.56] | 0.004 [0.002, 0.008] (n = 45) |
+| Test | 5% | risk control, dry chips count as zero loss | 86 | 0.003 | 0.037 [0.019, 0.058] | 14 of 83, 17% [10%, 25%] | 4.49 [3.46, 6.37] | 0.005 [0.002, 0.009] (n = 45) |
+| Test | 5% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.007 | 0.087 [0.051, 0.127] | 23 of 83, 28% [18%, 37%] | 3.09 [2.48, 4.17] | 0.019 [0.009, 0.032] (n = 45) |
+| Bolivia | 10% | threshold 0.5 |  | 0.500 | 0.454 [0.275, 0.641] | 11 of 15, 73% [53%, 93%] | 0.96 [0.83, 1.29] | 0.288 [0.144, 0.459] (n = 11) |
+| Bolivia | 10% | pooled |  | 0.907 | 0.655 [0.491, 0.815] | 14 of 15, 93% [80%, 100%] | 0.49 [0.37, 0.69] | 0.532 [0.362, 0.708] (n = 11) |
+| Bolivia | 10% | per class |  | 0.150 | 0.323 [0.160, 0.505] | 9 of 15, 60% [33%, 87%] | 1.38 [1.19, 1.89] | 0.149 [0.062, 0.260] (n = 11) |
+| Bolivia | 10% | per chip |  | 0.377 | 0.416 [0.243, 0.601] | 11 of 15, 73% [53%, 93%] | 1.07 [0.92, 1.46] | 0.250 [0.120, 0.404] (n = 11) |
+| Bolivia | 10% | risk control | 77 | 0.006 | 0.137 [0.008, 0.312] | 3 of 15, 20% [0%, 40%] | 3.23 [2.19, 6.45] | 0.007 [0.001, 0.017] (n = 11) |
+| Bolivia | 10% | risk control, dry chips count as zero loss | 86 | 0.007 | 0.143 [0.011, 0.315] | 3 of 15, 20% [0%, 40%] | 3.06 [2.11, 5.99] | 0.009 [0.001, 0.023] (n = 11) |
+| Bolivia | 10% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.028 | 0.209 [0.053, 0.394] | 6 of 15, 40% [13%, 67%] | 2.05 [1.59, 3.29] | 0.043 [0.009, 0.093] (n = 11) |
+| Bolivia | 5% | threshold 0.5 |  | 0.500 | 0.454 [0.275, 0.641] | 13 of 15, 87% [67%, 100%] | 0.96 [0.83, 1.29] | 0.288 [0.144, 0.459] (n = 11) |
+| Bolivia | 5% | pooled |  | 0.614 | 0.502 [0.312, 0.703] | 13 of 15, 87% [67%, 100%] | 0.85 [0.73, 1.10] | 0.326 [0.169, 0.511] (n = 11) |
+| Bolivia | 5% | per class |  | 0.039 | 0.229 [0.072, 0.415] | 6 of 15, 40% [13%, 67%] | 1.86 [1.48, 2.84] | 0.057 [0.016, 0.118] (n = 11) |
+| Bolivia | 5% | per chip |  | 0.066 | 0.263 [0.104, 0.447] | 10 of 15, 67% [40%, 87%] | 1.64 [1.36, 2.38] | 0.088 [0.032, 0.165] (n = 11) |
+| Bolivia | 5% | risk control | 77 | 0.003 | 0.043 [0.000, 0.124] | 1 of 15, 7% [0%, 20%] | 4.34 [2.75, 9.71] | 0.001 [0.000, 0.002] (n = 11) |
+| Bolivia | 5% | risk control, dry chips count as zero loss | 86 | 0.003 | 0.056 [0.000, 0.165] | 1 of 15, 7% [0%, 20%] | 4.25 [2.70, 9.39] | 0.001 [0.000, 0.002] (n = 11) |
+| Bolivia | 5% | risk control, calibrated on chips with ≥ 5,000 water px | 47 | 0.007 | 0.141 [0.010, 0.314] | 4 of 15, 27% [7%, 47%] | 3.11 [2.13, 6.12] | 0.008 [0.001, 0.021] (n = 11) |
 
 What this says:
 
-- **The average is controlled on the test chips, single chips are not.** Mean missed share 0.078 [0.046, 0.115] at a 10% target, but 17 of 83 chips still miss more than 10% of their water.
+- **The test average is below the target, single chips are not all.** Mean missed share 0.078 [0.046, 0.115] at a 10% target; the interval reaches past the target. 17 of 83 chips, 20% [12%, 29%], still miss more than 10% of their water.
+- **Chips with little water drive both.** 14 of those 17 chips have fewer than 5,000 water pixels. Among the 45 chips with more, the mean is 0.017 [0.007, 0.028] and 3 exceed the target. The loss gives a small pond the weight of a large flood, and the very low cut-off pays for that.
+- **The rules sit on one trade-off.** For water, every row is a cut-off on the same probability. Risk control misses less because it flags more, not because it ranks pixels better.
 - **The price is area.** Water is in the set on 40% of the pixels, against 13% labelled water: 3.24 times the labelled area.
 - **Bolivia** (15 chips, no guarantee): 0.137 [0.008, 0.312]. Too few chips to say whether the target is held.
 - Leaving dry chips out or giving them zero loss changes little here, because most calibration chips contain water.
-- The last column was added after seeing the results, so that the variant calibrated on large-water chips is also judged on such chips. It is not part of the rules fixed in advance.
+- The last column and the split by water pixels were added after seeing the results, so that the variant calibrated on large-water chips is also judged on such chips. They are not part of the rules fixed in advance.
 
 **What is and is not new.** Nisfer et al. (arXiv:2611.33235, read in full) already use conformal risk control with a 512 × 512 chip as the unit and the missed share of each chip's water as the loss, averaged over chips. **So the method is not new.** They report predicted area too. Not in their paper: how many single chips still exceed the target, and the comparison with pooled, per-class and per-chip coverage calibration on one model. Ours also differs in keeping only chips with water. It is a weaker test in one way: they hold out whole events, while our test chips come from the training events and only Bolivia is new.
 
@@ -226,9 +229,11 @@ three dates). With n labelled chips the largest k is n − 10 − (largest block
 | Blocks | All 93 chips: blocks, largest, largest k | First 55 in the labelling order |
 |---|---|---|
 | 2 × 2 cells (main result) | 41, 5 chips, k = 79 | 31, 4 chips, k = 42 |
-| 4 × 4 cells (repeat) | 14, 11 chips, k = 73 | 13, 9 chips, k = 37 |
+| 4 × 4 cells (repeat) | 14, 11 chips, k = 73 | 14, 9 chips, k = 37 |
 
-So **55 chips are enough for k = 40** with the main blocks, and the repeat then stops at k = 37.
+So **55 chips are enough for k = 40** with the main blocks, and the repeat then stops at k = 37. But the
+labeller sorts by date: the first 55 chips are 23, 23 and 9 from the first three radar dates and none from 5 October. To say
+anything about all four dates, label some chips from each, or all 93.
 
 Before any E1 number is quoted:
 

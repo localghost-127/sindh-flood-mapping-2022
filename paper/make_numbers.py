@@ -26,6 +26,7 @@ SETTINGS = {
     'TrainChips': 252,                           # Sen1Floods11 split, notes/stage2b.md
     'Epochs': 40,                                # notes/stage2b.md
     'BootDraws': '5{,}000',                      # uncertainty.chip_bootstrap default
+    'BootDrawsDep': '2{,}000',                   # results.stage2d_dependence default
     'SlopeMax': 5,                               # degrees, gee/export_sindh_for_unet.js
     'SindhStart': r'30~August', 'SindhEnd': r'11~September', 'SindhYear': 2022, 'UnosatDate': r'31~August',
     'BoxLon': '67.5--68.0', 'BoxLat': '26.35--27.2',   # degrees, gee/export_label_chips.js
@@ -128,6 +129,14 @@ def gain(rule, baseline, alpha, split, what='water', d=2):
     return '{:.{d}f} [{:.{d}f}, {:.{d}f}]'.format(*results.paper_baseline_gain(rule, baseline, alpha, split, what), d=d)
 
 
+def dry_per_water(split):
+    """Dry pixels per-class sets lose for each water pixel they gain over temperature scaling (95%, same undecided share)."""
+    b = pd.read_csv(results.DATA / 'paper' / 'baselines_chips.csv', keep_default_na=False)
+    b = b[(b.split == split) & (b.alpha == .05)]
+    c, t = (b[(b.rule == r) & (b.matched_to == to)][['hit', 'water_hit']].sum() for r, to in (('mondrian', ''), ('temperature', 'mondrian')))
+    return ((t.hit - t.water_hit) - (c.hit - c.water_hit)) / (c.water_hit - t.water_hit)
+
+
 def extra_numbers() -> dict:
     """Baselines and missed water (data/paper)."""
     b, m = results.paper_baselines(), results.paper_missed_water()
@@ -141,8 +150,15 @@ def extra_numbers() -> dict:
         out[f'Base{name}ClsMinusTempWater'] = gain('mondrian', 'temperature', .05, sp).replace('-', '$-$')
         out[f'Base{name}ClsMinusTempDry'] = gain('mondrian', 'temperature', .05, sp, 'dry').replace('-', '$-$')
         out[f'Base{name}ChpMinusSpread'] = gain('chip', 'spread', .05, sp, d=3).replace('-', '$-$')
+        out[f'Base{name}ClsMinusTempAll'] = gain('mondrian', 'temperature', .05, sp, 'all', 3).replace('-', '$-$')
+        out[f'Base{name}DryPerWater'] = f'{dry_per_water(sp):.1f}'
         t = b.loc[(sp, .1, 'temperature', '')]
-        out[f'Base{name}TempUncertain'], out[f'Base{name}TempCov'] = pct(t.undecided), f3(t.coverage)
+        out[f'Base{name}TempUncertain'], out[f'Base{name}TempWater'] = pct(t.undecided), f3(t.coverage_water)
+        out[f'Base{name}TempWaterci'], out[f'Base{name}TempReach'] = ci(t, 'coverage_water'), pct(t.chips_reaching, 0)
+        out[f'Base{name}TempReachci'] = ci(t, 'chips_reaching', lambda v: pct(v, 0))
+        t, k = b.loc[(sp, .1, 'pixel_filled', '')], b.loc[(sp, .1, 'temperature', 'pixel_filled')]
+        assert t.equals(k), 'the paper says these are the same sets'
+        out[f'Base{name}PixFilledWater'], out[f'Base{name}PixFilledWaterci'] = f3(t.coverage_water), ci(t, 'coverage_water')
         out[f'Crc{name}WaterChips'] = int(m.loc[(sp, .1, 'crc'), 'water_chips'])
         for rule, r in (('crc', 'Crc'), ('threshold', 'Thr')):
             k = m.loc[(sp, .1, rule)]
@@ -150,6 +166,15 @@ def extra_numbers() -> dict:
             out[f'Crc{name}{r}Over'], out[f'Crc{name}{r}Area'] = int(k.over), f'{k.area_ratio:.1f}'
             out[f'Crc{name}{r}Areaci'] = ci(k, 'area_ratio', '{:.1f}'.format)
             out[f'Crc{name}{r}Flagged'] = pct(k.area_share, 0)
+        k = m.loc[(sp, .1, 'crc')]
+        out[f'Crc{name}CrcOverci'] = ci(k, 'over_share', lambda v: pct(v, 0))
+        out[f'Crc{name}CrcOverShare'] = pct(k.over_share, 0)
+    sign = [results.paper_baseline_gain('chip', 'spread', a, sp)[0] > 0 for a, sp in ((.05, 'test'), (.1, 'test'), (.05, 'bolivia'), (.1, 'bolivia'))]
+    assert sign == [True, False, False, False], 'the paper says the sign is reversed at 90% and on Bolivia'
+    k, big = m.loc[('test', .1, 'crc')], m.loc[('test', .1, 'crc_big')]
+    out.update(CrcTestCrcOverSmall=int(k.over - k.over_big), CrcTestCrcOverBig=int(k.over_big), CrcTestCrcMissedBig=f3(k.mean_missed_big),
+               CrcTestCrcMissedBigci=ci(k, 'mean_missed_big'), CrcTestBigMissed=f3(big.mean_missed), CrcTestBigMissedci=ci(big, 'mean_missed'),
+               CrcTestBigArea=f'{big.area_ratio:.1f}')
     out['CrcMinP'] = f"{1 - m.loc[('test', .1, 'crc'), 'q_water']:.3f}"
     return out
 
@@ -185,7 +210,7 @@ def table_missed() -> str:
         for i, (rule, name) in enumerate(MISSED.items()):
             r = m.loc[(sp, .1, rule)]
             rows.append(' & '.join([sname if i == 0 else '', name, f"{f3(r.mean_missed)} {ci(r, 'mean_missed')}",
-                                    f'{int(r.over)}/{int(r.water_chips)}',
+                                    f"{int(r.over)}/{int(r.water_chips)} {ci(r, 'over_share')}",
                                     f"{r.area_ratio:.1f} {ci(r, 'area_ratio', '{:.1f}'.format)}"]) + r' \\')
         rows.append(r'\addlinespace')
     return '\n'.join(rows[:-1]) + '\n\\bottomrule\n'
@@ -234,9 +259,14 @@ def extra_results() -> str:
             f"{f3(q.coverage_water)}, because pooled calibration at 90% aims below the accuracy the model already has "
             f"({f3(t.coverage)}) and gives {p1(q['empty'])} of pixels an empty set.",
             '- **Per chip equals temperature scaling** at a matched share, as stated in advance. Spread is about as good.',
-            '- **Per class is different but not better overall.** At the same undecided share it covers more water and less dry land. It '
-            'moves errors from one class to the other.',
-            '- So the conformal step does not find doubtful pixels better. It supplies the cut-off, and the guarantee where one applies.',
+            f"- **Empty sets change that comparison.** Counted as undecided instead of missed, pooled sets cover "
+            f"{f3(b.loc[('test', .1, 'pixel_filled', ''), 'coverage_water'])} of test water, and are then the same sets as temperature scaling at that share.",
+            '- **Per class is different and costs more than it gains in pixels.** Against temperature scaling at the same undecided share '
+            f"(95% target) it loses {dry_per_water('test'):.1f} dry pixels for each water pixel gained on the test split and "
+            f"{dry_per_water('bolivia'):.1f} on Bolivia. Coverage of all pixels changes by {gain('mondrian', 'temperature', .05, 'test', 'all', 3).replace('-', '−')} "
+            f"and {gain('mondrian', 'temperature', .05, 'bolivia', 'all', 3).replace('-', '−')}. That can be worth it when missed water is the worse error.",
+            '- So the conformal step does not find doubtful pixels better. It ties the cut-off to a coverage target, with a guarantee where '
+            'one applies. Temperature scaling has a cut-off of its own, with no guarantee; here it is more cautious (more undecided, more water covered).',
             '', '### Missed water per chip', '',
             '"Area" is the area where water is in the set, divided by the labelled water area.', '',
             '| Split | Target | Rule | Calibration chips | Water if P ≥ | Mean missed share | Chips over target | Area ratio | Mean missed, chips with ≥ 5,000 water px |',
@@ -246,17 +276,22 @@ def extra_results() -> str:
             for rule in ('threshold', *METHODS, 'crc', 'crc_dry_zero', 'crc_big'):
                 r = m.loc[(sp, a, rule)]
                 out.append(f"| {SPLITS[sp]} | {p0(a)} | {names[rule]} | {int(r.cal_chips) or ''} | {1 - r.q_water:.3f} | {rng(r, 'mean_missed', f3)} | "
-                           f"{int(r.over)} of {int(r.water_chips)} | {rng(r, 'area_ratio', f2)} | {rng(r, 'mean_missed_big', f3)} (n = {int(r.big_chips)}) |")
+                           f"{int(r.over)} of {int(r.water_chips)}, {rng(r, 'over_share', p0)} | {rng(r, 'area_ratio', f2)} | {rng(r, 'mean_missed_big', f3)} (n = {int(r.big_chips)}) |")
     r, bo = m.loc[('test', .1, 'crc')], m.loc[('bolivia', .1, 'crc')]
     out += ['', 'What this says:', '',
-            f"- **The average is controlled on the test chips, single chips are not.** Mean missed share {rng(r, 'mean_missed', f3)} at a 10% "
-            f"target, but {int(r.over)} of {int(r.water_chips)} chips still miss more than 10% of their water.",
+            f"- **The test average is below the target, single chips are not all.** Mean missed share {rng(r, 'mean_missed', f3)} at a 10% "
+            f"target; the interval reaches past the target. {int(r.over)} of {int(r.water_chips)} chips, {rng(r, 'over_share', p0)}, still miss more than 10% of their water.",
+            f"- **Chips with little water drive both.** {int(r.over - r.over_big)} of those {int(r.over)} chips have fewer than 5,000 water pixels. Among the "
+            f"{int(r.big_chips)} chips with more, the mean is {rng(r, 'mean_missed_big', f3)} and {int(r.over_big)} exceed the target. The loss gives a "
+            'small pond the weight of a large flood, and the very low cut-off pays for that.',
+            '- **The rules sit on one trade-off.** For water, every row is a cut-off on the same probability. Risk control misses less because it '
+            'flags more, not because it ranks pixels better.',
             f"- **The price is area.** Water is in the set on {p0(r.area_share)} of the pixels, against {p0(r.water_share)} labelled water: "
             f"{f2(r.area_ratio)} times the labelled area.",
             f"- **Bolivia** ({int(bo.water_chips)} chips, no guarantee): {rng(bo, 'mean_missed', f3)}. Too few chips to say whether the target is held.",
             '- Leaving dry chips out or giving them zero loss changes little here, because most calibration chips contain water.',
-            '- The last column was added after seeing the results, so that the variant calibrated on large-water chips is also judged on '
-            'such chips. It is not part of the rules fixed in advance.', '',
+            '- The last column and the split by water pixels were added after seeing the results, so that the variant calibrated on large-water chips is also judged on '
+            'such chips. They are not part of the rules fixed in advance.', '',
             '**What is and is not new.** Nisfer et al. (arXiv:2611.33235, read in full) already use conformal risk control with a 512 × 512 '
             'chip as the unit and the missed share of each chip\'s water as the loss, averaged over chips. **So the method is not new.** They '
             'report predicted area too. Not in their paper: how many single chips still exceed the target, and the comparison with pooled, '
