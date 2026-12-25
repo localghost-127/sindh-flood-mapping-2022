@@ -1,14 +1,56 @@
-# Extra results (E3–E5), for a longer version
+# Extra results
 
-**None of these has been run.** The brief puts E2–E5 after E1, and E1 needs hand-labelled Sindh chips. On 23 Dec 2026 none
-of the 93 chips (`data/sindh_label_chips_index.csv`) had been labelled: the labeller's database was empty and no export was found.
+What was run beyond the letter's main results, and what is still waiting. E1 waits for the hand labels.
 
-| Experiment | Needs, beyond E1 |
+| Experiment | State |
 |---|---|
-| E2 miss control and joint caps | Per-pixel probabilities and labels (Drive, `flood_stage2d/`); leave-one-event-out calibration on the existing model. The network saw every event but Bolivia in training, so this tests calibration transfer only |
-| E3 flooded area and people, with bounds | Sindh probabilities (Drive) and WorldPop 2020 on the same grid. No labels |
-| E4 calibration by terrain | Slope or HAND and land cover for every Sen1Floods11 chip and for Sindh |
-| E5 weighting for covariate shift | Per-chip features for Sen1Floods11 and Sindh; report the effective sample size of the weights |
+| E1 local labels | Code ready and dry-run; needs labelled Sindh chips (steps below) |
+| Baselines at a matched undecided share | Rules below; run by `paper/run_extras.py` |
+| E2 missed water per chip | Rules below; run by `paper/run_extras.py`. Joint caps and leave-one-event-out are not done |
+| E3 flooded area and people as ranges | Rules below; run by `paper/run_extras.py` |
+| E4 calibration by terrain | Not run. Needs slope or HAND and land cover for every Sen1Floods11 chip and for Sindh |
+| E5 weighting for covariate shift | Not run. Needs per-chip features for Sen1Floods11 and Sindh; report the effective sample size of the weights |
+
+## Rules fixed before looking at the results
+
+Written on 25 Dec 2026 before any of the three was run. The Stage 2d results on the same chips (Table I of the paper) were
+already known, so these are not blind choices about the data, only about the new comparisons.
+
+**Baselines.** Test split and Bolivia, same ensemble, labelled pixels only.
+
+- *Threshold*: water where P(water) > 0.5. Never undecided.
+- *Temperature scaling*: the Stage 2d temperature, fitted on validation. A pixel is undecided if its more likely label has a
+  scaled probability below the target (0.90 or 0.95).
+- *Spread*: the standard deviation of P(water) across the three seeds. The pixels with the largest spread are undecided.
+- **Matching.** "Undecided" means both labels in the set, as in the paper. For each conformal version, on each split, the same
+  number of pixels is made undecided by temperature scaling (lowest scaled probability of the more likely label) and by
+  spread (largest). This uses the pixels of that split but not their labels. All other pixels get the more likely label.
+- Known in advance: temperature scaling does not change the order of the pixels, so at a matched share it gives **exactly the
+  same sets as per-chip conformal**, whose band is symmetric about 0.5. That row can't favour either; it is a fact about the
+  methods, not a result.
+- Some conformal versions leave pixels with an *empty* set and none undecided. They are compared with the plain threshold, with
+  the empty share shown. As a second reading, empty sets are also counted as undecided (`_filled`) and matched again.
+- Reported: coverage of all, water and dry pixels; share of chips, and of chips with water on their water, reaching the
+  target; 95% chip-bootstrap intervals, and paired differences on the same chips.
+
+**Missed water per chip.** Conformal risk control, calibrated on the validation chips, tested on the test split and Bolivia.
+
+- Unit: the chip. Loss: the share of the chip's labelled water pixels whose set does not contain water. Targets 10% and 5%.
+- **Chips without water** have no such loss. Main version: they are left out of calibration *and* evaluation, so the
+  statement is about a new chip *that contains water*. "Contains water" means at least one labelled water pixel.
+- Two variants, reported whatever they show: chips without water kept with a loss of zero (the choice of Nisfer et al.), which
+  weakens the statement because dry chips dilute the average; and calibration only on chips with at least 5,000 water pixels.
+- Reported: the mean loss over chips with water; how many single chips exceed the target; and the area where water is in the
+  set, next to the labelled water area. The same for the water thresholds of the paper's three calibrations and for 0.5.
+
+**Area and people as ranges.** Sindh box, 30 August to 11 September 2022, per-class and per-chip sets at 90% and 95%.
+
+- Lower: pixels whose set is {water}. Upper: {water} plus undecided. Permanent water and slopes of 5° or more are excluded, as
+  in Stage 2d. Empty sets are in neither; their area is given.
+- People: WorldPop 2020, 100 m, unconstrained (`pak_ppp_2020`), the kind of product used in Stage 4. Each 10 m pixel gets its
+  cell's people times pixel area over cell area.
+- **These are sums over sets, not a 90% or 95% interval for the area or the people.** Coverage of pixels does not carry over to
+  a total: errors within a chip go the same way and don't cancel.
 
 ## To run E1 once chips are labelled
 
