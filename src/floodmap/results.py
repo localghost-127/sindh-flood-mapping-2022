@@ -100,6 +100,38 @@ EXPECTED = {
     'stage2d_pixel90_test_water_chips_reaching': (0.145, 0.001),
     'stage2d_mondrian90_test_water_chips_reaching': (0.41, 0.001),
     'stage2d_chip90_test_water_chips_reaching': (0.289, 0.001),
+    # Extra experiments of the paper (data/paper, paper/extra_results.md)
+    'paper_threshold_test_water_coverage': (0.812, 0.001),
+    'paper_threshold90_test_mean_missed': (0.398, 0.001),
+    'paper_threshold90_test_chips_over': (60, 0),
+    'paper_threshold90_test_area_ratio': (0.987, 0.001),
+    'paper_crc90_test_mean_missed': (0.078, 0.001),
+    'paper_crc90_test_chips_over': (17, 0),
+    'paper_crc90_test_area_ratio': (3.237, 0.001),
+    'paper_pixel90_minus_threshold_test_water': (-0.133, 0.001),
+    'paper_mondrian95_minus_temperature_test_water': (0.048, 0.001),
+    'paper_mondrian95_minus_temperature_test_dry': (-0.036, 0.001),
+    'paper_chip95_minus_spread_test_water': (0.006, 0.001),
+    'paper_threshold_bolivia_water_coverage': (0.712, 0.001),
+    'paper_threshold90_bolivia_mean_missed': (0.454, 0.001),
+    'paper_threshold90_bolivia_chips_over': (11, 0),
+    'paper_threshold90_bolivia_area_ratio': (0.964, 0.001),
+    'paper_crc90_bolivia_mean_missed': (0.137, 0.001),
+    'paper_crc90_bolivia_chips_over': (3, 0),
+    'paper_crc90_bolivia_area_ratio': (3.229, 0.001),
+    'paper_pixel90_minus_threshold_bolivia_water': (-0.287, 0.001),
+    'paper_mondrian95_minus_temperature_bolivia_water': (0.127, 0.001),
+    'paper_mondrian95_minus_temperature_bolivia_dry': (-0.064, 0.001),
+    'paper_chip95_minus_spread_bolivia_water': (-0.01, 0.001),
+    'paper_sindh_mondrian95_lower_km2': (3136, 1),
+    'paper_sindh_mondrian95_lower_people_millions': (1.22, 0.01),
+    'paper_sindh_mondrian95_upper_km2': (3581, 1),
+    'paper_sindh_mondrian95_upper_people_millions': (1.51, 0.01),
+    'paper_sindh_chip95_lower_km2': (2192, 1),
+    'paper_sindh_chip95_lower_people_millions': (0.71, 0.01),
+    'paper_sindh_chip95_upper_km2': (3409, 1),
+    'paper_sindh_chip95_upper_people_millions': (1.39, 0.01),
+    'paper_sindh_threshold_km2': (2732, 1),
     'stage4_peak_people_millions': (1.20, 0.005),
     'stage4_peak_window_start': ('2022-09-11', None),
     'stage4_people_ge8_windows_thousands': (429, 1),
@@ -299,6 +331,103 @@ def stage2d_dependence_headline() -> dict:
     return out
 
 
+def paper_baselines() -> pd.DataFrame:
+    """Conformal sets and baselines (data/paper/baselines_chips.csv): shares and coverage with 95% chip-bootstrap intervals.
+
+    Index: split, alpha, rule, matched_to ('' or the conformal version whose number of undecided pixels was copied).
+    ``chips_reaching`` and ``water_chips_reaching``: share of chips (of chips with water) with coverage >= 1 - alpha.
+    """
+    from .uncertainty import chip_bootstrap
+    c = pd.read_csv(DATA / 'paper' / 'baselines_chips.csv', keep_default_na=False)
+    rows = []
+    for (sp, a, rule, to), d in c.groupby(['split', 'alpha', 'rule', 'matched_to']):
+        w, one = d[d.water > 0], lambda x: np.ones(len(x))
+        row = dict(split=sp, alpha=a, rule=rule, matched_to=to, chips=len(d), water_chips=len(w),
+                   undecided=d.undecided.sum() / d.pixels.sum(), empty=d['empty'].sum() / d.pixels.sum())
+        for name, h, t in (('coverage', d.hit, d.pixels), ('coverage_water', d.water_hit, d.water),
+                           ('coverage_dry', d.hit - d.water_hit, d.pixels - d.water),
+                           ('chips_reaching', d.hit / d.pixels >= 1 - a, one(d)),
+                           ('water_chips_reaching', w.water_hit / w.water >= 1 - a, one(w))):
+            row[name] = float(h.sum() / t.sum())
+            row[f'{name}_lo'], row[f'{name}_hi'] = chip_bootstrap(h, t)
+        rows.append(row)
+    return pd.DataFrame(rows).set_index(['split', 'alpha', 'rule', 'matched_to']).sort_index()
+
+
+def paper_baseline_gain(rule: str, baseline: str, alpha: float, split: str = 'test', what: str = 'water', reps: int = 5000,
+                        seed: int = 0):
+    """Coverage of a conformal version minus a baseline, on the same chips: (difference, lo, hi), paired chip bootstrap.
+
+    The baseline is the one matched to ``rule``, or the plain threshold. ``what``: 'water', 'dry' or 'all' pixels.
+    """
+    c = pd.read_csv(DATA / 'paper' / 'baselines_chips.csv', keep_default_na=False).query('split == @split and alpha == @alpha')
+    a = c[(c.rule == rule) & (c.matched_to == '')].set_index('chip')
+    b = c[(c.rule == baseline) & (c.matched_to == ('' if baseline == 'threshold' else rule))].set_index('chip').loc[a.index]
+    pick = {'water': lambda d: d.water_hit, 'dry': lambda d: d.hit - d.water_hit, 'all': lambda d: d.hit}[what]
+    n = {'water': a.water, 'dry': a.pixels - a.water, 'all': a.pixels}[what].to_numpy()
+    d = (pick(a) - pick(b)).to_numpy()
+    idx = np.random.default_rng(seed).integers(0, len(n), (reps, len(n)))
+    lo, hi = np.quantile(d[idx].sum(1) / n[idx].sum(1), [0.025, 0.975])
+    return float(d.sum() / n.sum()), float(lo), float(hi)
+
+
+def paper_missed_water(min_water: int = 5000) -> pd.DataFrame:
+    """Share of a chip's water that is missed, over chips with water (data/paper/missed_water_chips.csv).
+
+    ``mean_missed``: mean over chips, the quantity conformal risk control targets, with a 95% chip-bootstrap interval.
+    ``over``: chips whose own missed share exceeds alpha. ``area_ratio``: area with water in the set / labelled water area,
+    over all chips of the split, chips without water included. ``_big``: chips with at least ``min_water`` water pixels.
+    """
+    from .uncertainty import chip_bootstrap
+    c = pd.read_csv(DATA / 'paper' / 'missed_water_chips.csv')
+    rows = []
+    for (sp, a, rule), d in c.groupby(['split', 'alpha', 'rule']):
+        w = d[d.water > 0]
+        loss = (w.missed / w.water).to_numpy()
+        over = (loss > a + 1e-12).astype(float)
+        big = w.water.to_numpy() >= min_water
+        row = dict(split=sp, alpha=a, rule=rule, q_water=d.q_water.iloc[0], cal_chips=int(d.cal_chips.iloc[0]), chips=len(d),
+                   water_chips=len(w), mean_missed=loss.mean(), over=int(over.sum()), over_share=over.mean(),
+                   pooled_missed=w.missed.sum() / w.water.sum(), area_share=d.flagged.sum() / d.pixels.sum(),
+                   water_share=d.water.sum() / d.pixels.sum(), area_ratio=d.flagged.sum() / d.water.sum())
+        row.update(big_chips=int(big.sum()), mean_missed_big=loss[big].mean(), over_big=int(over[big].sum()))
+        for name, h, t in (('mean_missed', loss, np.ones(len(w))), ('over_share', over, np.ones(len(w))),
+                           ('mean_missed_big', loss[big], np.ones(big.sum())), ('area_ratio', d.flagged, d.water)):
+            row[f'{name}_lo'], row[f'{name}_hi'] = chip_bootstrap(h, t)
+        rows.append(row)
+    return pd.DataFrame(rows).set_index(['split', 'alpha', 'rule']).sort_index()
+
+
+def paper_ranges() -> pd.DataFrame:
+    """Sindh box: km2 and people where the set is {water} (lower) and {water} or undecided (upper). Sums over sets, not an
+    interval for the area. The plain threshold has one value. Index: rule, alpha (0 for the threshold)."""
+    r = pd.read_csv(DATA / 'paper' / 'sindh_ranges.csv').fillna({'alpha': 0}).set_index(['rule', 'alpha'])
+    out = pd.DataFrame({f'{side}_{u}': r[f'water_only_{u}'] + (r[f'undecided_{u}'] if side == 'upper' else 0)
+                        for u in ('km2', 'people') for side in ('lower', 'upper')})
+    return out.join(r[['empty_km2', 'empty_people', 'mapped_km2', 'mapped_people']])
+
+
+def paper_headline() -> dict:
+    b, m, g, out = paper_baselines(), paper_missed_water(), paper_ranges(), {}
+    r = lambda x: round(float(x), 3)
+    for sp in ('test', 'bolivia'):
+        out[f'paper_threshold_{sp}_water_coverage'] = r(b.loc[(sp, .1, 'threshold', ''), 'coverage_water'])
+        for rule in ('threshold', 'crc'):
+            k = m.loc[(sp, .1, rule)]
+            out[f'paper_{rule}90_{sp}_mean_missed'], out[f'paper_{rule}90_{sp}_chips_over'] = r(k.mean_missed), int(k.over)
+            out[f'paper_{rule}90_{sp}_area_ratio'] = r(k.area_ratio)
+        out[f'paper_pixel90_minus_threshold_{sp}_water'] = r(paper_baseline_gain('pixel', 'threshold', .1, sp)[0])
+        for what in ('water', 'dry'):
+            out[f'paper_mondrian95_minus_temperature_{sp}_{what}'] = r(paper_baseline_gain('mondrian', 'temperature', .05, sp, what)[0])
+        out[f'paper_chip95_minus_spread_{sp}_water'] = r(paper_baseline_gain('chip', 'spread', .05, sp)[0])
+    for rule in ('mondrian', 'chip'):
+        for side in ('lower', 'upper'):
+            out[f'paper_sindh_{rule}95_{side}_km2'] = round(float(g.loc[(rule, .05), f'{side}_km2']))
+            out[f'paper_sindh_{rule}95_{side}_people_millions'] = round(float(g.loc[(rule, .05), f'{side}_people']) / 1e6, 2)
+    out['paper_sindh_threshold_km2'] = round(float(g.loc[('threshold', 0), 'lower_km2']))
+    return out
+
+
 def stage4() -> dict:
     w = pd.read_csv(DATA / 'exposure_by_window_2022.csv')
     d = pd.read_csv(DATA / 'exposure_by_duration_2022.csv')
@@ -328,7 +457,8 @@ def unosat_raster() -> dict:
 
 
 def compute(include_raster: bool = True) -> dict:
-    out = {**stage1(), **stage2b(), **stage2d(), **stage2d_extra(), **stage2d_dependence_headline(), **stage4()}
+    out = {**stage1(), **stage2b(), **stage2d(), **stage2d_extra(), **stage2d_dependence_headline(), **paper_headline(),
+           **stage4()}
     if include_raster:
         try:
             out.update(unosat_raster())
