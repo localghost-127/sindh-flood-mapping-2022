@@ -107,10 +107,21 @@ With no ties: 1 − α ≤ P(covered) < 1 − α + 1/(n + 1), usually written �
 scores), the probability that a new chip is ≥ 90% covered is between 90% and 90% + 1/87 ≈ 91.1%. With millions of
 calibration pixels, 1/(n + 1) is negligible.*
 
-Both bounds are averages over the random calibration set. For the one calibration set we actually have, the
-probability is itself random: Beta(k, n + 1 − k) distributed across calibration sets. With n = 86 that is
-Beta(79, 8) at α = 0.10 (95% of calibration sets give a value in [0.839, 0.959]) and Beta(83, 4) at α = 0.05
-([0.901, 0.987]). So 86 chips pin the per-chip coverage down only to within a few percentage points.
+Both bounds are averages over the random calibration set. One particular calibration set can do better or worse. How
+much better or worse depends on what we assume (both answers below need no ties):
+
+- **If the chips were independent draws from one continuous distribution**, the probability of covering a new chip, given
+  the calibration set, would be Beta(k, n + 1 − k) distributed across calibration sets. With n = 86 that is Beta(79, 8) at
+  α = 0.10 (95% of calibration sets give a value in [0.839, 0.959]) and Beta(83, 4) at α = 0.05 ([0.901, 0.987]). Our chips
+  are a random split of a fixed pool, so they are exchangeable but not independent (section 9), and this is only a guide.
+- **With exchangeability alone**, there is an exact answer for the *share of a finite test set* that is covered. Every
+  ordering of the n + m calibration and test scores is equally likely, so the number of the m test chips with a score at
+  most q̂ is beta-binomial with parameters m, k and n + 1 − k. For the m = 89 labelled test chips, at least 95% of random
+  splits give a share in [0.809, 0.978] at α = 0.10 and [0.876, 1.000] at α = 0.05. This is wider because it also counts the
+  luck of which chips land in the test set. (For our data it is approximate, because the validation chips also chose the
+  training epoch.)
+
+Either way, 86 chips pin the covered share of new chips down only to within several percentage points.
 
 ## 8. What the guarantee does and doesn't say
 
@@ -123,8 +134,8 @@ Beta(79, 8) at α = 0.10 (95% of calibration sets give a value in [0.839, 0.959]
     reason as in section 9; read Mondrian's per-class coverage as approximate.
   - **Chip-level conformal** (section 9).
 - **One new point at a time.** The probability is over the calibration set *and* the new point. For a single fixed
-  calibration set, realised coverage on a big test set fluctuates around a value whose average is ≥ 1 − α. (Its
-  distribution over calibration sets is a Beta distribution: see "study further".)
+  calibration set, realised coverage on a big test set fluctuates around a value whose average is ≥ 1 − α. (For
+  independent draws, that value has a Beta distribution over calibration sets: see section 7.)
 - **Any model.** A bad model gives big sets (many "uncertain"), not broken coverage. Calibration of the
   probabilities is not needed for the guarantee.
 - **Exchangeability is the whole assumption.** If the new data come from a different distribution (Bolivia, Sindh),
@@ -156,9 +167,10 @@ chips the upper bound slack is 1/87 ≈ 0.011 (if the chip scores have no ties).
 
 - **Exchangeability vs i.i.d.**, and de Finetti's theorem (why exchangeable sequences look like i.i.d. given a hidden
   parameter).
-- **The Beta distribution of coverage given a calibration set**: the coverage you get *for a given calibration set*
-  is a random quantity across calibration sets, Beta(k, n + 1 − k) distributed (no ties). This tells you how much one particular calibration set can wobble;
-  it's why 86 chips give a much less precise guarantee than millions of pixels.
+- **The Beta distribution of coverage given a calibration set**: for independent draws with no ties, the coverage you get
+  *for a given calibration set* is Beta(k, n + 1 − k) distributed across calibration sets. For a finite test set,
+  exchangeability is enough and the distribution is beta-binomial (section 7). The first describes variation between
+  calibration sets, the second between random calibration/test splits. They are why 86 chips give a much less precise guarantee than millions of independent examples would.
 - **Conditional coverage is impossible in general** (Vovk 2012; Foygel Barber et al. 2021): no method can guarantee
   1 − α for every x without making infinite sets. Mondrian conformal is the practical compromise (coverage per group).
 - **Conformal under distribution shift**: weighted conformal (Tibshirani et al. 2019) for covariate shift, and

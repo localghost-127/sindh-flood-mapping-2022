@@ -190,7 +190,7 @@ area (`data/stage2d/sindh_zones.csv`).
 - **Exchangeability is conditional on the Sen1Floods11 pool.** Valid and test chips were randomly split from the same
   events, so they are exchangeable; the guarantee covers new chips from those events, not new events (Bolivia, Sindh).
 - **One calibration set.** Intervals here resample test chips only. They don't include calibration-set variability
-  (see the Beta distribution in the derivation), so they are, if anything, too narrow.
+  (see section 7 of the derivation), so they are, if anything, too narrow.
 - **Small groups.** Pakistan = 6 chips (one holds 86% of its water); Bolivia = 15; Sindh = one scene.
 - **UNOSAT is a reference, not ground truth**, and covers only the analysed half of the box.
 - MC dropout was not run (the U-Net has no dropout layers to switch on).
