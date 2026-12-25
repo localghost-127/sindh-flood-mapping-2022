@@ -76,7 +76,7 @@ def numbers() -> dict:
         d, lo, hi = results.stage2d_paired(a, b)
         return f'{d:.2f} [{lo:.2f}, {hi:.2f}]'
 
-    def calibration_range(alpha):          # coverage given one calibration set is Beta(k, n + 1 - k)
+    def calibration_range(alpha):          # Beta(k, n + 1 - k) if chips were independent draws; only a guide
         k = math.ceil(round((n_cal + 1) * (1 - alpha), 9))
         return '--'.join(pct(q, 0) for q in beta.ppf([.025, .975], k, n_cal + 1 - k))
 

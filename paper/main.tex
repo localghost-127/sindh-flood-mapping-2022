@@ -107,8 +107,9 @@ what they achieve.
 \textit{Per chip.} The chip is the unit. A chip's score is the smallest threshold that covers a share $1-\alpha$ of its
 labelled pixels, and the shared threshold is the conformal quantile of the \ValidLabelled{} chip scores. If chips are
 exchangeable, a new chip has at least a share $1-\alpha$ of its pixels covered, with probability at least $1-\alpha$. That
-probability averages over calibration sets: for one set of \ValidLabelled{} chips at a 90\% target it varies, with a 95\%
-range of \ChipRateRange. Taking the group as the exchangeable unit follows work on hierarchical data \cite{dunn2023},
+probability averages over calibration sets. For one set of \ValidLabelled{} chips at a 90\% target it varies: if chips were
+independent draws, its 95\% range would be \ChipRateRange. Ours are a random split of a fixed pool, exchangeable but not
+independent, so this range is only a guide. Taking the group as the exchangeable unit follows work on hierarchical data \cite{dunn2023},
 which covers one new observation from a new group; we cover a share of the group.
 
 The validation chips also chose the training epoch, so they are not fully independent of the model. This would tend to
