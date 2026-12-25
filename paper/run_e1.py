@@ -4,7 +4,7 @@
 
 labels.json           "Export labels" from the labeller (tools/labeller); only chips marked done, first pass, are used
 sindh_chip_probs.npz  arrays chip_id (n,) and p (n, 512, 512): the 3-seed ensemble's P(water) on each chip's own
-                      Sentinel-1 image, float16
+                      Sentinel-1 image, float16 (paper/predict_sindh_chips.py; kept in Drive, flood_paper/)
 Writes data/paper/e1_splits.csv and e1_summary.csv. The source thresholds are the Stage 2d ones (Sen1Floods11).
 """
 import json
@@ -29,10 +29,10 @@ def load_chips(labels_path, probs_path):
         raise SystemExit(f'no probabilities for {len(missing)} labelled chips: {missing[:5]}')
     p, chips, blocks = z['p'], [], []
     for r in recs:
-        y = rle_decode(r['rle'])
-        ok = y >= 0                                    # -1 = unsure
+        y, pc = rle_decode(r['rle']), p[row[r['chip_id']]]
+        ok = (y >= 0) & np.isfinite(pc)                # -1 = unsure; NaN = no radar
         if ok.any():
-            chips.append((p[row[r['chip_id']]][ok], y[ok]))
+            chips.append((pc[ok], y[ok]))
             # 2 x 2 chip blocks, as labels.split_for: some cells were exported on several dates
             blocks.append(f"{int(r['e'] // (2 * CELL))}_{int(r['n'] // (2 * CELL))}")
     print(f'{len(recs)} finished chips, {len(chips)} with labelled pixels, in {len(set(blocks))} blocks')
