@@ -37,8 +37,11 @@ def chip_window(cell, left, top):
 
 
 def normalise(x, norm):
-    """As in notebooks/stage2d_uncertainty.ipynb: clip, standardise per band, missing pixels to the band mean."""
-    lo, hi, mean, std = (np.asarray(norm[k], np.float32).reshape(-1, 1, 1) for k in ('lo', 'hi', 'mean', 'std'))
+    """As in notebooks/stage2d_uncertainty.ipynb: clip, standardise per band, missing pixels to the band mean.
+
+    The checkpoints store four bands (VV, VH after the flood, then before); the `post` models use the first two.
+    """
+    lo, hi, mean, std = (np.asarray(norm[k], np.float32)[:x.shape[-3]].reshape(-1, 1, 1) for k in ('lo', 'hi', 'mean', 'std'))
     return np.nan_to_num((np.clip(x, lo, hi) - mean) / np.maximum(std, 1e-6), nan=0.0).astype(np.float32)
 
 

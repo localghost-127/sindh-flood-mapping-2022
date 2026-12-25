@@ -53,7 +53,7 @@ def test_read_chips_takes_the_right_pixels(tmp_path):
 
 
 def test_normalise_fills_missing_with_the_band_mean():
-    norm = dict(lo=[-30, -40], hi=[0, -5], mean=[-10, -20], std=[5, 4])
+    norm = dict(lo=[-30, -40, 9], hi=[0, -5, 9], mean=[-10, -20, 9], std=[5, 4, 9])     # further bands are ignored
     x = np.array([[[np.nan, 10, -20]], [[np.nan, -60, -16]]], np.float32)
     assert P.normalise(x, norm).tolist() == [[[0, 2, -2]], [[0, -5, 1]]]
 
