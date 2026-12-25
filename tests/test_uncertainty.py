@@ -138,3 +138,33 @@ def test_chip_bootstrap_interval():
     assert lo < hits.sum() / tot.sum() < hi
     lo6, hi6 = U.chip_bootstrap(hits[:6], tot[:6])
     assert hi6 - lo6 > hi - lo
+
+
+def test_coverage_ranges_quoted_in_the_derivation():
+    # section 7: Beta if chips were independent; beta-binomial for a finite test set needs only exchangeability
+    from pathlib import Path
+
+    import pandas as pd
+    from scipy.stats import beta, betabinom
+    root = Path(__file__).resolve().parents[1]
+    text = (root / 'notes' / 'stage2d_derivation.md').read_text(encoding='utf8')
+    chips = pd.read_csv(root / 'data' / 'stage2d' / 'conformal.csv').set_index(['method', 'alpha', 'split']).chips
+    for alpha in (0.10, 0.05):
+        n, m = (int(chips['chip', alpha, s]) for s in ('valid', 'test'))
+        k = int(np.ceil(round((n + 1) * (1 - alpha), 9)))
+        assert f'n = {n}' in text and f'm = {m} labelled' in text and f'Beta({k}, {n + 1 - k})' in text
+        for lo, hi in (beta.ppf([.025, .975], k, n + 1 - k), betabinom.ppf([.025, .975], m, k, n + 1 - k) / m):
+            assert f'[{lo:.3f}, {hi:.3f}]' in text
+
+
+def test_finite_test_set_range_needs_only_exchangeability():
+    # one fixed pool with strong event effects (chips far from independent), split at random many times
+    from scipy.stats import betabinom
+    rng = np.random.default_rng(0)
+    n, m, k = 86, 89, 79
+    pool = 3 * rng.normal(size=11)[rng.integers(0, 11, n + m)] + rng.normal(size=n + m)
+    x = pool[np.argsort(rng.random((8000, n + m)), axis=1)]
+    q = np.array([U.conformal_quantile(row, 0.10) for row in x[:, :n]])
+    covered = (x[:, n:] <= q[:, None]).sum(axis=1)
+    cdf = betabinom(m, k, n + 1 - k).cdf
+    assert max(abs((covered <= j).mean() - cdf(j)) for j in range(m + 1)) < 0.025
