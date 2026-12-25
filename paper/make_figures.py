@@ -106,7 +106,7 @@ if __name__ == '__main__':
     sindh_map()
     f = results.DATA / 'paper' / 'e1_summary.csv'
     if f.exists():
-        e1(pd.read_csv(f))
+        e1(pd.read_csv(f).query('block_cells == 2'))
     else:
         print('E1 figure skipped: no', f.relative_to(results.DATA.parent))
     print('figures in', OUT)

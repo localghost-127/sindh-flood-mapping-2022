@@ -17,6 +17,7 @@ import pandas as pd
 from . import uncertainty as U
 
 METHODS = ('pixel', 'mondrian', 'chip')
+RESULTS = ['coverage', 'coverage_water', 'chips_reaching_target', 'water_chips_reaching_target', 'set_size']
 
 
 def count_chips(chips):
@@ -109,8 +110,16 @@ def recalibration_curve(chips, groups, source, ks=(5, 10, 20, 40), alpha=0.1, re
 def summarise(curve: pd.DataFrame) -> pd.DataFrame:
     """Mean and central 95% range across splits. Splits reuse the same chips, so this is split-to-split spread,
     not a confidence interval for new chips."""
-    cols = ['coverage', 'coverage_water', 'chips_reaching_target', 'water_chips_reaching_target', 'set_size']
+    cols = RESULTS
     by = curve.groupby(['k', 'method', 'labels'])
     out = [by[cols].mean(), by[cols].quantile(0.025).add_suffix('_lo'), by[cols].quantile(0.975).add_suffix('_hi'),
            by['finite'].mean().rename('finite_share'), by['cal_groups'].mean(), by.size().rename('splits')]
     return pd.concat(out, axis=1).reset_index()
+
+
+def quotable(summary: pd.DataFrame) -> pd.DataFrame:
+    """Blank the results where finite_share < 1: some splits had an infinite threshold, which covers everything for free,
+    so neither the mean nor the range says how well k chips work."""
+    s = summary.copy()
+    s.loc[s.finite_share < 1, [c + e for c in RESULTS for e in ('', '_lo', '_hi')]] = np.nan
+    return s

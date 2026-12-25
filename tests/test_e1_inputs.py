@@ -1,5 +1,6 @@
-"""The inputs of paper/run_e1.py: where each labelling chip sits in its radar scene, and how it is read."""
+"""paper/run_e1.py from its inputs to its figure: chip windows, and a dry run on fake labels with the real chip layout."""
 import importlib.util
+import json
 from pathlib import Path
 
 import numpy as np
@@ -55,3 +56,45 @@ def test_normalise_fills_missing_with_the_band_mean():
     norm = dict(lo=[-30, -40], hi=[0, -5], mean=[-10, -20], std=[5, 4])
     x = np.array([[[np.nan, 10, -20]], [[np.nan, -60, -16]]], np.float32)
     assert P.normalise(x, norm).tolist() == [[[0, 2, -2]], [[0, -5, 1]]]
+
+
+def fake_e1_inputs(folder, chip_ids, labelled=400, seed=0):
+    """labels.json and sindh_chip_probs.npz with the real chip positions and invented labels and probabilities."""
+    index = pd.read_csv(results.DATA / 'sindh_label_chips_index.csv').set_index('chip_id')
+    rng, n2 = np.random.default_rng(seed), labels.N ** 2
+    p, recs = np.zeros((len(index), n2), np.float16), []
+    for i, (cid, cell) in enumerate(index.cell.items()):
+        y = np.full(n2, -1, np.int8)
+        y[:labelled] = np.sort(rng.random(labelled) < rng.uniform(0.05, 0.6))
+        p[i, :labelled] = 1 / (1 + np.exp(-rng.normal(np.where(y[:labelled] == 1, 1, -2) + rng.normal(0, 0.5), 1)))
+        p[i, 0] = np.nan                                     # no radar here
+        e, n = (int(v) * labels.CELL for v in cell.split(','))
+        rec = dict(chip_id=cid, e=float(e), n=float(n), rle=labels.rle_encode(y))
+        recs.append({**rec, 'pass': 'A', 'status': 'done' if cid in chip_ids else 'wip'})
+        recs.append({**rec, 'pass': 'B', 'status': 'done'})  # the repeat check must not count as a label
+    (folder / 'labels.json').write_text(json.dumps({'labels': recs}), encoding='utf8')
+    np.savez(folder / 'p.npz', chip_id=index.index.to_numpy(str), p=p.reshape(-1, labels.N, labels.N))
+    return folder / 'labels.json', folder / 'p.npz'
+
+
+def test_e1_dry_run(tmp_path, monkeypatch):
+    pytest.importorskip('matplotlib')
+    E, F = load('run_e1'), load('make_figures')
+    ids = pd.read_csv(results.DATA / 'sindh_label_chips_index.csv').chip_id
+    files = fake_e1_inputs(tmp_path, set(ids[::-1][:60]))
+    chips, corners = E.load_chips(*files)
+    assert len(chips) == 60 and {len(p) for p, _ in chips} == {399}
+    assert all(np.isfinite(p).all() for p, _ in chips)
+    curve = E.R.recalibration_curve
+    monkeypatch.setattr(E.R, 'recalibration_curve', lambda *a, **k: curve(*a, reps=20, **k))
+    E.main(*files, out=tmp_path)
+    s = pd.read_csv(tmp_path / 'e1_summary.csv')
+    small, large = (E.block_ids(corners, b) for b in E.BLOCKS)
+    assert len(set(zip(small, large))) == len(set(small)) > len(set(large))        # large blocks are unions of small ones
+    assert {b: d.k.max() for b, d in s.groupby('block_cells')} == {
+        b: 60 - 10 - (max(map(i.count, i)) - 1) for b, i in zip(E.BLOCKS, (small, large))}
+    bad = s.finite_share < 1
+    assert bad[(s.k == 5) & (s.method == 'chip') & (s.labels == 'local')].all()
+    assert s.loc[bad, ['coverage', 'set_size_hi']].isna().all(axis=None) and s.loc[~bad, 'coverage'].notna().all()
+    F.e1(s.query('block_cells == 2'), tmp_path)
+    assert (tmp_path / 'local_labels.pdf').stat().st_size > 0
