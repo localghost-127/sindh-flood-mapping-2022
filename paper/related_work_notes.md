@@ -9,10 +9,17 @@ Crossref or the arXiv API, and the title and authors matched. "Read" says how mu
 - Does: conformal risk control on the missed-water rate, one probability threshold, leave-one-event-out over ten
   Sen1Floods11 events, then recalibrates that threshold on 10, 20 or 50 local groups. Most splits meet the 10% target
   only by choosing a zero threshold, which maps every valid pixel as water.
-- Ours differs: we control **coverage of prediction sets** (water, dry, both), not one error rate of a binary map; we
+- The details that matter for our missed-water experiment: the unit is a 512 × 512 chip, the loss is the share of the chip's
+  water that is missed, averaged over chips; chips without water count as zero loss; the target is 10%. They report the
+  predicted area next to the risk.
+- Ours differs: our main subject is **coverage of prediction sets** (water, dry, both), not one error rate of a binary map; we
   compare **three calibration units** on the same model and measure the within-chip dependence; our new event is meant
   to be Sindh 2022 with its own hand labels, outside Sen1Floods11. They already treat the chip as the unit and already
   study local recalibration, so **neither of those is new in our paper**.
+
+- Our missed-water experiment uses **their loss and their unit, so it is not a new method**. What we add is how many single
+  chips still exceed the target, and the comparison with the three coverage calibrations on one model. We leave out chips
+  without water. Our test is weaker in one way: the test chips come from the training events.
 
 Points to be careful about:
 - They report that a budget of 5 is infeasible under their rule. Our per-chip method has the same limit: at a 90%
@@ -54,7 +61,7 @@ the brief.*
 
 **Angelopoulos et al. 2022**, conformal risk control, arXiv 2208.02814. *Read: abstract.*
 - Does: extends conformal prediction from coverage to the expected value of any monotone loss.
-- Ours: cited as the tool behind Li et al. and Nisfer et al. Our experiment with it (E2) has not been run.
+- Ours: cited as the tool behind Li et al. and Nisfer et al. We use it for missed water per chip (E2).
 
 **Angelopoulos et al. 2025**, Learn then Test, doi 10.1214/24-AOAS1998 (arXiv 2110.01052). *Read: abstract.*
 - Does: controls several risks at once by treating threshold choice as multiple testing.
@@ -64,3 +71,13 @@ the brief.*
 - Does: weights calibration scores by a density ratio to keep coverage under covariate shift.
 - Ours: cited for context. It assumes the label given the image behaves the same in both places, which is doubtful for
   Sindh (bare, saline flats look like water in radar). Our experiment with it (E5) has not been run.
+
+## Baselines
+
+**Guo et al. 2017**, On calibration of modern neural networks, arXiv 1706.04599. *Read: abstract. Resolved on 25 Dec 2026.*
+- Does: shows that modern networks are often overconfident and that one temperature fitted on validation data mostly fixes it.
+- Ours: a baseline. It keeps the order of the pixels, so at a matched undecided share it equals the per-chip sets.
+
+**Lakshminarayanan et al. 2017**, deep ensembles, arXiv 1612.01474. *Read: abstract. Resolved on 25 Dec 2026.*
+- Does: trains several networks from different seeds and uses their average and disagreement as uncertainty.
+- Ours: a baseline, with the spread of three seeds.

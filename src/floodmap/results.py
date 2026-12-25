@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -203,6 +204,7 @@ def stage2d() -> dict:
     return out
 
 
+@lru_cache          # bootstraps: compute once per run; callers must not change the table
 def stage2d_intervals() -> pd.DataFrame:
     """Chip-level bootstrap 95% intervals for coverage, water coverage and share of chips reaching the target."""
     from .uncertainty import chip_bootstrap
@@ -273,6 +275,7 @@ def stage2d_extra() -> dict:
     return out
 
 
+@lru_cache
 def stage2d_dependence(reps: int = 2000, seed: int = 0, min_water: int = 5000) -> pd.DataFrame:
     """How alike pixels of one chip are in being covered or not: intraclass correlation and the number of independent
     pixels with the same information (95% chip bootstrap), for all pixels and for water; and the share of chips whose
@@ -331,6 +334,7 @@ def stage2d_dependence_headline() -> dict:
     return out
 
 
+@lru_cache
 def paper_baselines() -> pd.DataFrame:
     """Conformal sets and baselines (data/paper/baselines_chips.csv): shares and coverage with 95% chip-bootstrap intervals.
 
@@ -371,6 +375,7 @@ def paper_baseline_gain(rule: str, baseline: str, alpha: float, split: str = 'te
     return float(d.sum() / n.sum()), float(lo), float(hi)
 
 
+@lru_cache
 def paper_missed_water(min_water: int = 5000) -> pd.DataFrame:
     """Share of a chip's water that is missed, over chips with water (data/paper/missed_water_chips.csv).
 
@@ -398,6 +403,7 @@ def paper_missed_water(min_water: int = 5000) -> pd.DataFrame:
     return pd.DataFrame(rows).set_index(['split', 'alpha', 'rule']).sort_index()
 
 
+@lru_cache
 def paper_ranges() -> pd.DataFrame:
     """Sindh box: km2 and people where the set is {water} (lower) and {water} or undecided (upper). Sums over sets, not an
     interval for the area. The plain threshold has one value. Index: rule, alpha (0 for the threshold)."""

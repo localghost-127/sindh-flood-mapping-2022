@@ -1,10 +1,12 @@
-"""Write paper/numbers.tex (one macro per number) and paper/table_coverage.tex from the data in the repo.
+"""Write the numbers of the paper from the data in the repo: numbers.tex (one macro per number), the three tables, and the
+results section of extra_results.md (between its two marker comments).
 
     python paper/make_numbers.py
 
-Everything under RESULTS is computed by floodmap.results or read from data/stage2d. SETTINGS are design choices of the
+Everything under RESULTS is computed by floodmap.results or read from data/stage2d and data/paper. SETTINGS are design choices of the
 experiments, not results; each names where it is set.
 """
+import json
 import math
 from pathlib import Path
 
@@ -118,7 +120,166 @@ def numbers() -> dict:
             out[f'Sindh{P[m]}{name}'] = pct(v[f'stage2d_sindh_{m}95_{z}_uncertain'])
         for col, name in (('coverage', 'Cov'), ('coverage_water', 'Water'), ('coverage_dry', 'Dry')):
             out[f'Sindh{P[m]}{name}'] = f3(sv.loc[(m, .05), col])
+    out.update(extra_numbers())
     return out
+
+
+def gain(rule, baseline, alpha, split, what='water', d=2):
+    return '{:.{d}f} [{:.{d}f}, {:.{d}f}]'.format(*results.paper_baseline_gain(rule, baseline, alpha, split, what), d=d)
+
+
+def extra_numbers() -> dict:
+    """Baselines and missed water (data/paper)."""
+    b, m = results.paper_baselines(), results.paper_missed_water()
+    out = dict(Temperature=f"{json.loads((D / 'temperature.json').read_text())['ensemble']:.2f}",
+               CrcCalChips=int(m.loc[('test', .1, 'crc'), 'cal_chips']))
+    for sp, name in SPLITS.items():
+        t = b.loc[(sp, .1, 'threshold', '')]
+        out[f'Base{name}ThrCov'], out[f'Base{name}ThrWater'] = f3(t.coverage), f3(t.coverage_water)
+        out[f'Base{name}ThrWaterci'] = ci(t, 'coverage_water')
+        out[f'Base{name}PixMinusThr'] = gain('pixel', 'threshold', .1, sp).replace('-', '$-$')
+        out[f'Base{name}ClsMinusTempWater'] = gain('mondrian', 'temperature', .05, sp).replace('-', '$-$')
+        out[f'Base{name}ClsMinusTempDry'] = gain('mondrian', 'temperature', .05, sp, 'dry').replace('-', '$-$')
+        out[f'Base{name}ChpMinusSpread'] = gain('chip', 'spread', .05, sp, d=3).replace('-', '$-$')
+        t = b.loc[(sp, .1, 'temperature', '')]
+        out[f'Base{name}TempUncertain'], out[f'Base{name}TempCov'] = pct(t.undecided), f3(t.coverage)
+        out[f'Crc{name}WaterChips'] = int(m.loc[(sp, .1, 'crc'), 'water_chips'])
+        for rule, r in (('crc', 'Crc'), ('threshold', 'Thr')):
+            k = m.loc[(sp, .1, rule)]
+            out[f'Crc{name}{r}Missed'], out[f'Crc{name}{r}Missedci'] = f3(k.mean_missed), ci(k, 'mean_missed')
+            out[f'Crc{name}{r}Over'], out[f'Crc{name}{r}Area'] = int(k.over), f'{k.area_ratio:.1f}'
+            out[f'Crc{name}{r}Areaci'] = ci(k, 'area_ratio', '{:.1f}'.format)
+            out[f'Crc{name}{r}Flagged'] = pct(k.area_share, 0)
+    out['CrcMinP'] = f"{1 - m.loc[('test', .1, 'crc'), 'q_water']:.3f}"
+    return out
+
+
+# (alpha, rule, matched to, name); None = a gap between groups with the same share of undecided pixels
+BASELINES = [(.1, 'threshold', '', 'Threshold at one half'), (.1, 'pixel', '', 'Pooled, 90\\%'), (.1, 'mondrian', '', 'Per class, 90\\%'), None,
+             (.1, 'chip', '', 'Per chip, 90\\% = temperature'), (.1, 'spread', 'chip', 'Ensemble spread'), None,
+             (.05, 'mondrian', '', 'Per class, 95\\%'), (.05, 'temperature', 'mondrian', 'Temperature'),
+             (.05, 'spread', 'mondrian', 'Ensemble spread'), None,
+             (.05, 'chip', '', 'Per chip, 95\\% = temperature'), (.05, 'spread', 'chip', 'Ensemble spread')]
+MISSED = {'threshold': 'Threshold', 'pixel': 'Pooled', 'mondrian': 'Per class', 'chip': 'Per chip', 'crc': 'Risk control'}
+
+
+def table_baselines() -> str:
+    b, rows = results.paper_baselines(), []
+    for row in BASELINES:
+        if row is None:
+            rows.append(r'\addlinespace')
+            continue
+        a, rule, to, name = row
+        cells = [name]
+        for sp in SPLITS:
+            r = b.loc[(sp, a, rule, to)]
+            cells += [pct(r.undecided), pct(r['empty']), f"{f3(r.coverage_water)} {ci(r, 'coverage_water')}",
+                      f"{f3(r.coverage_dry)} {ci(r, 'coverage_dry')}"]
+        rows.append(' & '.join(cells) + r' \\')
+    return '\n'.join(rows) + '\n\\bottomrule\n'
+
+
+def table_missed() -> str:
+    m, rows = results.paper_missed_water(), []
+    for sp, sname in SPLITS.items():
+        for i, (rule, name) in enumerate(MISSED.items()):
+            r = m.loc[(sp, .1, rule)]
+            rows.append(' & '.join([sname if i == 0 else '', name, f"{f3(r.mean_missed)} {ci(r, 'mean_missed')}",
+                                    f'{int(r.over)}/{int(r.water_chips)}',
+                                    f"{r.area_ratio:.1f} {ci(r, 'area_ratio', '{:.1f}'.format)}"]) + r' \\')
+        rows.append(r'\addlinespace')
+    return '\n'.join(rows[:-1]) + '\n\\bottomrule\n'
+
+
+START, END = '<!-- results: written by paper/make_numbers.py, do not edit -->', '<!-- end of generated results -->'
+
+
+def extra_results() -> str:
+    """The results section of extra_results.md."""
+    b, m, g = results.paper_baselines(), results.paper_missed_water(), results.paper_ranges()
+    p1 = lambda x: f'{100 * x:.1f}%'
+    p0 = lambda x: f'{100 * x:.0f}%'
+    rng = lambda r, c, f: f'{f(r[c])} [{f(r[c + "_lo"])}, {f(r[c + "_hi"])}]'
+    f2 = '{:.2f}'.format
+    names = {'threshold': 'threshold 0.5', 'pixel': 'pooled', 'mondrian': 'per class', 'chip': 'per chip', 'temperature': 'temperature',
+             'spread': 'spread', 'pixel_filled': 'pooled, empty as undecided', 'mondrian_filled': 'per class, empty as undecided',
+             'crc': 'risk control', 'crc_dry_zero': 'risk control, dry chips count as zero loss', 'crc_big': 'risk control, calibrated on chips with ≥ 5,000 water px'}
+    out = ['### Baselines', '']
+    for sp, sname in (('test', 'Test split, 89 chips (83 with water)'), ('bolivia', 'Bolivia, 15 chips (all with water), one event')):
+        n = b.loc[sp].iloc[0]
+        assert f'{int(n.chips)} chips' in sname and (sp == 'bolivia' or f'{int(n.water_chips)} with water' in sname)
+        out += [f'**{sname}.** 95% chip-bootstrap intervals in brackets.', '',
+                '| Target | Rule | Matched to | Undecided | Empty | Coverage | Water | Dry | Chips at target | Chips at target on water |',
+                '|---|---|---|---|---|---|---|---|---|---|']
+        for a in (.1, .05):
+            order = ['threshold', 'temperature', *METHODS, 'pixel_filled', 'mondrian_filled']
+            keys = [(k, '') for k in order] + [(k, t) for t in order for k in ('temperature', 'spread')]
+            for k in keys:
+                if (sp, a, *k) in b.index:
+                    r = b.loc[(sp, a, *k)]
+                    own = ' (own cut-off)' if k == ('temperature', '') else ''
+                    out.append(f"| {p0(1 - a)} | {names[k[0]]}{own} | {names.get(k[1], '')} | {p1(r.undecided)} | {p1(r['empty'])} | "
+                               + ' | '.join(rng(r, c, f3) for c in ('coverage', 'coverage_water', 'coverage_dry')) + ' | '
+                               + ' | '.join(rng(r, c, p0) for c in ('chips_reaching', 'water_chips_reaching')) + ' |')
+        out.append('')
+    out += ['Differences in coverage at the same undecided share, conformal minus baseline, on the same chips:', '',
+            '| Split | Conformal version | Baseline | Water | Dry |', '|---|---|---|---|---|']
+    for sp in SPLITS:
+        for rule, base, a in (('pixel', 'threshold', .1), ('mondrian', 'threshold', .1), ('mondrian', 'temperature', .05),
+                              ('mondrian', 'spread', .05), ('chip', 'spread', .1), ('chip', 'spread', .05)):
+            out.append(f"| {SPLITS[sp]} | {names[rule]}, {p0(1 - a)} | {names[base]} | {gain(rule, base, a, sp, d=3).replace('-', '−')} | {gain(rule, base, a, sp, 'dry', 3).replace('-', '−')} |")
+    t, q = b.loc[('test', .1, 'threshold', '')], b.loc[('test', .1, 'pixel', '')]
+    out += ['', 'What this says:', '',
+            f"- **Nobody undecided:** the plain threshold beats pooled conformal. It covers {f3(t.coverage_water)} of test water against "
+            f"{f3(q.coverage_water)}, because pooled calibration at 90% aims below the accuracy the model already has "
+            f"({f3(t.coverage)}) and gives {p1(q['empty'])} of pixels an empty set.",
+            '- **Per chip equals temperature scaling** at a matched share, as stated in advance. Spread is about as good.',
+            '- **Per class is different but not better overall.** At the same undecided share it covers more water and less dry land. It '
+            'moves errors from one class to the other.',
+            '- So the conformal step does not find doubtful pixels better. It supplies the cut-off, and the guarantee where one applies.',
+            '', '### Missed water per chip', '',
+            '"Area" is the area where water is in the set, divided by the labelled water area.', '',
+            '| Split | Target | Rule | Calibration chips | Water if P ≥ | Mean missed share | Chips over target | Area ratio | Mean missed, chips with ≥ 5,000 water px |',
+            '|---|---|---|---|---|---|---|---|---|']
+    for sp in SPLITS:
+        for a in (.1, .05):
+            for rule in ('threshold', *METHODS, 'crc', 'crc_dry_zero', 'crc_big'):
+                r = m.loc[(sp, a, rule)]
+                out.append(f"| {SPLITS[sp]} | {p0(a)} | {names[rule]} | {int(r.cal_chips) or ''} | {1 - r.q_water:.3f} | {rng(r, 'mean_missed', f3)} | "
+                           f"{int(r.over)} of {int(r.water_chips)} | {rng(r, 'area_ratio', f2)} | {rng(r, 'mean_missed_big', f3)} (n = {int(r.big_chips)}) |")
+    r, bo = m.loc[('test', .1, 'crc')], m.loc[('bolivia', .1, 'crc')]
+    out += ['', 'What this says:', '',
+            f"- **The average is controlled on the test chips, single chips are not.** Mean missed share {rng(r, 'mean_missed', f3)} at a 10% "
+            f"target, but {int(r.over)} of {int(r.water_chips)} chips still miss more than 10% of their water.",
+            f"- **The price is area.** Water is in the set on {p0(r.area_share)} of the pixels, against {p0(r.water_share)} labelled water: "
+            f"{f2(r.area_ratio)} times the labelled area.",
+            f"- **Bolivia** ({int(bo.water_chips)} chips, no guarantee): {rng(bo, 'mean_missed', f3)}. Too few chips to say whether the target is held.",
+            '- Leaving dry chips out or giving them zero loss changes little here, because most calibration chips contain water.',
+            '- The last column was added after seeing the results, so that the variant calibrated on large-water chips is also judged on '
+            'such chips. It is not part of the rules fixed in advance.', '',
+            '**What is and is not new.** Nisfer et al. (arXiv:2611.33235, read in full) already use conformal risk control with a 512 × 512 '
+            'chip as the unit and the missed share of each chip\'s water as the loss, averaged over chips. **So the method is not new.** They '
+            'report predicted area too. Not in their paper: how many single chips still exceed the target, and the comparison with pooled, '
+            'per-class and per-chip coverage calibration on one model. Ours also differs in keeping only chips with water. It is a weaker test '
+            'in one way: they hold out whole events, while our test chips come from the training events and only Bolivia is new.', '',
+            '### Area and people as ranges, Sindh box', '',
+            '**Sums over sets, not a 90% or 95% interval for the area or the people.**', '',
+            '| Sets | Target | Lower km² | Upper km² | Lower people | Upper people | Empty sets, km² |', '|---|---|---|---|---|---|---|']
+    n = lambda x: f'{round(x):,}'
+    mil = lambda x: f'{x / 1e6:.2f} million'
+    for (rule, a) in (('threshold', 0), ('mondrian', .1), ('mondrian', .05), ('chip', .1), ('chip', .05)):
+        r = g.loc[(rule, a)]
+        out.append(f"| {names[rule]} | {p0(1 - a) if a else ''} | {n(r.lower_km2)} | {n(r.upper_km2)} | {mil(r.lower_people)} | {mil(r.upper_people)} | {n(r.empty_km2)} |")
+    t, c, k = g.loc[('threshold', 0)], g.loc[('mondrian', .05)], g.loc[('chip', .05)]
+    assert t.lower_km2 < c.lower_km2 and k.lower_km2 < t.lower_km2 < k.upper_km2
+    out += ['', f"Mapped land: {n(t.mapped_km2)} km² with {mil(t.mapped_people)} people (WorldPop 2020, a model of where people live, not a count of "
+            'who was there).', '',
+            f"- The two ranges disagree. Per class (95%) gives {n(c.lower_km2)}–{n(c.upper_km2)} km², and the plain threshold's {n(t.lower_km2)} km² "
+            f"is *below* it. Per chip (95%) gives {n(k.lower_km2)}–{n(k.upper_km2)} km². This is why neither may be read as an interval for the truth.",
+            '- At 90%, per-class sets are never undecided here, so lower equals upper. That is not certainty: the empty sets hold the doubt.',
+            '- "People" means people whose home cell is under that set, not people affected or displaced. Radar misses water under roofs and trees.',
+            '- The thresholds come from Sen1Floods11. Nothing here has been checked against Sindh labels.']
+    return '\n'.join(out)
 
 
 def table() -> str:
@@ -142,10 +303,17 @@ def table() -> str:
     return '\n'.join(rows[:-1]) + '\n\\bottomrule\n'       # \input before \bottomrule breaks LaTeX
 
 
+def notes() -> str:
+    text = (HERE / 'extra_results.md').read_text(encoding='utf8')
+    before, rest = text.split(START)
+    return f'{before}{START}\n\n{extra_results()}\n\n{END}{rest.split(END)[1]}'
+
+
 def render() -> dict:
     head = '% Written by paper/make_numbers.py from data/. Do not edit.\n'
     return {'numbers.tex': head + ''.join(f'\\newcommand{{\\{k}}}{{{v}}}\n' for k, v in numbers().items()),
-            'table_coverage.tex': head + table()}
+            'table_coverage.tex': head + table(), 'table_baselines.tex': head + table_baselines(),
+            'table_missed.tex': head + table_missed(), 'extra_results.md': notes()}
 
 
 if __name__ == '__main__':

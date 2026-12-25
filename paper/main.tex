@@ -1,5 +1,5 @@
 % GRSL letter: 5 pages including references, at most 4 figures.
-% Every number comes from numbers.tex or table_coverage.tex (paper/make_numbers.py). Do not type numbers here:
+% Every number comes from numbers.tex or a table_*.tex file (paper/make_numbers.py). Do not type numbers here:
 % tests/test_paper.py checks this. TODO(me) marks what the author writes; \pending marks results that do not exist yet.
 \documentclass[journal]{IEEEtran}
 \usepackage[T1]{fontenc}
@@ -19,6 +19,9 @@
 % TODO(me): write last. Facts available now:
 %  - pooled calibration: \PixNinetyTestCov pixel coverage, \PixNinetyTestWater on water, \PixNinetyTestReach of chips
 %  - per-class restores pooled water coverage, per-chip restores the share of chips; neither does both
+%  - baselines: with nothing undecided a plain threshold covers \BaseTestThrWater of water, pooled sets \PixNinetyTestWater
+%  - missed water per chip under risk control: mean \CrcTestCrcMissed, but \CrcTestCrcOver of \CrcTestWaterChips chips exceed 10%,
+%    and the flagged area is \CrcTestCrcArea times the labelled water
 %  - the local-label claim for Sindh needs E1 (hand labels) and cannot be made yet
 \todo{abstract, after the local-label experiment}
 \end{abstract}
@@ -111,6 +114,28 @@ which covers one new observation from a new group; we cover a share of the group
 The validation chips also chose the training epoch, so they are not fully independent of the model. This would tend to
 lower test coverage.
 
+\subsection{Baselines}
+Three simpler rules use the same ensemble. \textit{Threshold}: water where $p(x)$ exceeds one half, never undecided.
+\textit{Temperature scaling} \cite{guo2017}: with a temperature of \Temperature{} fitted on the validation chips, a pixel is
+undecided if the scaled probability of its more likely label is below the target. \textit{Ensemble spread}
+\cite{lakshminarayanan2017}: the pixels where the three seeds differ most, by the standard deviation of their
+probabilities, are undecided. For a fair comparison, each baseline marks exactly as many pixels undecided as the conformal
+version leaves undecided on the same chips. This needs no labels. Temperature scaling keeps the order of the pixels, so at a matched share it
+gives exactly the per-chip sets, whose undecided band is symmetric around one half.
+
+\subsection{Control of Missed Water}\label{sec:crc}
+To target water inside each chip we use conformal risk control \cite{angelopoulos2024crc}, again with the chip as the unit.
+The loss $L_i(q)$ is the share of the water pixels of chip $i$ with $1-p(x)>q$, whose sets lack water. From $n$ calibration
+chips we take the smallest $q$ with
+\begin{equation}
+\frac{1}{n+1}\left(\sum_{i=1}^{n} L_i(q)+1\right)\leq\alpha.
+\end{equation}
+If a new chip is exchangeable with these, its expected loss is at most $\alpha$. A chip without water has no such loss. We
+leave such chips out, which gives $n=\CrcCalChips$, so the statement is about a chip that contains water. This method is not
+new for flood maps: Nisfer \textit{et al.}\ \cite{nisfer2026} control the same loss with the same unit, counting chips
+without water as zero loss. We add how many single chips still exceed the target, and the comparison with the three
+coverage calibrations.
+
 \subsection{Evaluation}
 We report coverage at two levels: the share of labelled pixels whose true label is in the set, and the share of chips
 with at least $1-\alpha$ of their pixels covered. We compute both over all pixels and over water pixels only. Set size
@@ -199,6 +224,58 @@ chips with water: \ClsNinetyTestWaterReach{} \ClsNinetyTestWaterReachci{} per cl
 at least \MinWater{} water pixels it is \PixNinetyTestBigWaterReach{} \PixNinetyTestBigWaterReachci{} pooled, \ClsNinetyTestBigWaterReach{}
 \ClsNinetyTestBigWaterReachci{} per class and \ChpNinetyTestBigWaterReach{} \ChpNinetyTestBigWaterReachci{} per chip. At a 95\% target the ordering is the same (Table~\ref{tab:coverage}).
 
+\begin{table*}[t]
+\centering
+\caption{Conformal sets and baselines with the same share of undecided pixels within each group of rows. Per-chip sets and
+temperature scaling coincide. Coverage of water and dry pixels, with 95\% chip-bootstrap intervals in brackets. An empty set never
+covers.}
+\label{tab:baselines}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+& \multicolumn{4}{c}{Test (\TestLabelled{} chips)} & \multicolumn{4}{c}{Bolivia (\BoliviaChips{} chips)}\\
+\cmidrule(lr){2-5}\cmidrule(l){6-9}
+Rule, target & Undecided & Empty & Water & Dry & Undecided & Empty & Water & Dry\\
+\midrule
+\input{table_baselines.tex}
+\end{tabular}
+\end{table*}
+
+\subsection{Comparison at the Same Undecided Share}
+At a matched share, the conformal sets are not better at finding doubtful pixels (Table~\ref{tab:baselines}). With nothing
+undecided, the plain threshold covers more water than pooled calibration at a 90\% target: \BaseTestThrWater{} \BaseTestThrWaterci{}
+against \PixNinetyTestWater{}, a paired difference of \BaseTestPixMinusThr{} for pooled calibration. The network is already right on
+\BaseTestThrCov{} of the pixels, so a 90\% target makes the sets smaller than one label: \PixNinetyTestEmpty{} are empty.
+
+Per-chip sets equal temperature scaling by construction, and ensemble spread does about as well: at the 95\% target the
+per-chip sets cover \BaseTestChpMinusSpread{} more water. Per-class sets do differ. At the 95\% target they cover more water than temperature
+scaling, by \BaseTestClsMinusTempWater, but the change in dry coverage is \BaseTestClsMinusTempDry. They move errors from water to
+dry land. Bolivia shows the same trade. What the conformal step adds is a rule for the cut-off, with a guarantee where the units are exchangeable.
+
+\begin{table}[t]
+\centering
+\caption{Missed water per chip at a 10\% target. Missed: share of a chip's water whose set lacks water, averaged over chips with water. Over:
+chips that miss more than the target. Area: area with water in the set over labelled water area. Brackets: 95\% chip-bootstrap intervals.}
+\label{tab:missed}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Split & Rule & Missed & Over & Area\\
+\midrule
+\input{table_missed.tex}
+\end{tabular}
+\end{table}
+
+\subsection{Missed Water Within Each Chip}
+Risk control at a 10\% target brings the mean missed share on the test chips to \CrcTestCrcMissed{} \CrcTestCrcMissedci{}, from
+\CrcTestThrMissed{} \CrcTestThrMissedci{} with the plain threshold (Table~\ref{tab:missed}). None of the three coverage calibrations
+comes close. Two things limit this result. An average is not a promise about each chip: \CrcTestCrcOver{} of the
+\CrcTestWaterChips{} chips with water still miss more than the target. And the price is area. The rule keeps water in the set wherever $p(x)$ is at least
+\CrcMinP, which is \CrcTestCrcFlagged{} of the pixels and \CrcTestCrcArea{} \CrcTestCrcAreaci{} times the labelled water. On
+Bolivia the mean is \CrcBoliviaCrcMissed{} \CrcBoliviaCrcMissedci{}, too uncertain to say whether the target is held.
+
 \subsection{A New Event}
 Bolivia is not exchangeable with the calibration chips, so no guarantee applies. It is one event: the intervals describe
 chips within it, not other new events. Pooled coverage falls to
@@ -236,7 +313,9 @@ Until then the paper makes no claim about how many local labels restore coverage
 % TODO(me): turn these bullets into prose.
 \begin{itemize}
 \item Report coverage at the level at which the map is used, next to the pixel number, and always for water.
-\item The two repairs do not combine by themselves. A per-chip guarantee on water pixels is the natural next step.
+\item The two repairs do not combine by themselves. Controlling the average missed water per chip works on the test chips, but
+      marks \CrcTestCrcArea{} times the labelled water as possible water, and single chips still exceed the target.
+\item At the same share of undecided pixels, conformal sets do not find doubtful pixels better than simple baselines.
 \item Nisfer \textit{et al.}\ \cite{nisfer2026} find that recalibrating an omission threshold on a few local groups meets
       the target in most splits only by mapping every valid pixel as water. Our local-label result must be read against that.
 \item Limits: one calibration set, also used to choose the epoch; \BoliviaChips{} chips from one new event, which says nothing
